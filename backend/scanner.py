@@ -33,6 +33,97 @@ class LibraryScanner:
         return file_path.is_file() and file_path.suffix.lower() in (ARCHIVE_EXTENSIONS | PDF_EXTENSIONS | VIDEO_EXTENSIONS | BOOK_EXTENSIONS) and not file_path.name.startswith(".")
 
     @classmethod
+    def find_latest_cover_target(cls, folder_path: Path, max_depth: int = 4) -> Optional[str]:
+        """Find the latest readable comic/image/video target under a directory by modification/creation time to use as a cover."""
+        if max_depth <= 0:
+            return None
+        try:
+            folder_path = folder_path.resolve()
+            if not folder_path.exists() or not folder_path.is_dir():
+                return None
+
+            # Check if this folder itself directly acts as a comic album (contains images directly and no subdirectories)
+            try:
+                sub_dirs = [s for s in folder_path.iterdir() if s.is_dir() and not s.name.startswith(".")]
+            except PermissionError:
+                return None
+
+            if cls.is_comic_folder(folder_path) and len(sub_dirs) == 0:
+                return str(folder_path)
+
+            best_target: Optional[str] = None
+            best_ts: float = -1.0
+
+            def _get_entry_ts(p: Path) -> float:
+                try:
+                    stat = p.stat()
+                    return max(stat.st_mtime, getattr(stat, "st_birthtime", stat.st_ctime))
+                except Exception:
+                    return 0.0
+
+            def _scan_dir(current_dir: Path, depth_remaining: int):
+                nonlocal best_target, best_ts
+                if depth_remaining <= 0:
+                    return
+
+                try:
+                    entries = list(current_dir.iterdir())
+                except (PermissionError, FileNotFoundError):
+                    return
+
+                entries = [e for e in entries if not e.name.startswith(".") and not e.name.startswith("$")]
+
+                subfolders = []
+                for entry in entries:
+                    if entry.is_file():
+                        if cls.is_archive_or_pdf_or_video(entry):
+                            ts = _get_entry_ts(entry)
+                            if (ts > best_ts) or (
+                                ts == best_ts
+                                and best_target is not None
+                                and natural_sort_key(entry.name) > natural_sort_key(Path(best_target).name)
+                            ):
+                                best_ts = ts
+                                best_target = str(entry.resolve())
+                    elif entry.is_dir():
+                        is_album = cls.is_comic_folder(entry)
+                        if is_album:
+                            ts = _get_entry_ts(entry)
+                            # In case folder timestamp wasn't touched, sample image timestamps
+                            try:
+                                for child in entry.iterdir():
+                                    if child.is_file() and child.suffix.lower() in IMAGE_EXTENSIONS and not child.name.startswith("."):
+                                        child_ts = _get_entry_ts(child)
+                                        if child_ts > ts:
+                                            ts = child_ts
+                            except Exception:
+                                pass
+                            if (ts > best_ts) or (
+                                ts == best_ts
+                                and best_target is not None
+                                and natural_sort_key(entry.name) > natural_sort_key(Path(best_target).name)
+                            ):
+                                best_ts = ts
+                                best_target = str(entry.resolve())
+
+                            try:
+                                has_subdirs = any(c.is_dir() and not c.name.startswith(".") for c in entry.iterdir())
+                            except Exception:
+                                has_subdirs = False
+                            if has_subdirs:
+                                subfolders.append(entry)
+                        else:
+                            subfolders.append(entry)
+
+                for subfolder in subfolders:
+                    _scan_dir(subfolder, depth_remaining - 1)
+
+            _scan_dir(folder_path, max_depth)
+            return best_target
+        except Exception:
+            return None
+
+    @classmethod
     def find_first_cover_target(cls, folder_path: Path, max_depth: int = 3) -> Optional[str]:
         """Find the first readable comic/image/video target under a directory to use as a cover."""
         if max_depth <= 0:
@@ -147,7 +238,7 @@ class LibraryScanner:
                         })
                     else:
                         # Folder / Series
-                        cover_target = cls.find_first_cover_target(entry)
+                        cover_target = cls.find_latest_cover_target(entry)
                         cover_url = f"/api/comic/thumbnail?comic_id={encode_path(cover_target)}&page_index=0" if cover_target else None
                         folders.append({
                             "id": encode_path(str(entry)),

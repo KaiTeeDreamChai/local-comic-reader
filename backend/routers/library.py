@@ -41,7 +41,7 @@ async def browse_library(path: Optional[str] = Query(None), encoded_path: Option
                 except Exception:
                     mtime = 0
                     ctime = 0
-                cover_target = LibraryScanner.find_first_cover_target(p) if p.exists() else None
+                cover_target = LibraryScanner.find_latest_cover_target(p) if p.exists() else None
                 cover_url = f"/api/comic/thumbnail?comic_id={encode_path(cover_target)}&page_index=0" if cover_target else None
                 shelf_list.append({
                     "id": shelf["id"],
@@ -152,7 +152,7 @@ async def search_library(q: str = Query(...)):
                                 })
                             else:
                                 # Regular directory / series folder
-                                cover_target = LibraryScanner.find_first_cover_target(full_path)
+                                cover_target = LibraryScanner.find_latest_cover_target(full_path)
                                 cover_url = f"/api/comic/thumbnail?comic_id={encode_path(cover_target)}&page_index=0" if cover_target else None
                                 folders.append({
                                     "id": encode_path(str(full_path)),

@@ -201,4 +201,58 @@ for comic in data_sub["comics"]:
     assert zipfile.is_zipfile(io.BytesIO(res_dl.content)), f"Downloaded payload is not a valid zip for {info['title']}"
     print(f"✓ ZIP download verified for '{info['title']}' ({len(res_dl.content)} bytes)")
 
+# 7. Test dynamic latest cover selection for directory and bookshelf
+import time
+latest_test_dir = SAMPLE_DIR / "Dynamic Cover Series"
+latest_test_dir.mkdir(parents=True, exist_ok=True)
+
+# Create chapter 1 (old)
+ch1_file = latest_test_dir / "Chapter 01.cbz"
+with zipfile.ZipFile(str(ch1_file), 'w') as zf:
+    img = Image.new('RGB', (100, 100), color=(10, 10, 10))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+    zf.writestr("page_1.jpg", buf.getvalue())
+old_time = time.time() - 1000
+os.utime(str(ch1_file), (old_time, old_time))
+
+# Create chapter 2 (newer)
+ch2_file = latest_test_dir / "Chapter 02.cbz"
+with zipfile.ZipFile(str(ch2_file), 'w') as zf:
+    img = Image.new('RGB', (100, 100), color=(20, 20, 20))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+    zf.writestr("page_1.jpg", buf.getvalue())
+new_time = time.time() - 500
+os.utime(str(ch2_file), (new_time, new_time))
+
+# Browse directory containing Dynamic Cover Series
+res_browse = client.get(f"/api/library/browse?encoded_path={shelf_encoded}")
+assert res_browse.status_code == 200
+folders = res_browse.json()["folders"]
+dynamic_folder = next((f for f in folders if f["name"] == "Dynamic Cover Series"), None)
+assert dynamic_folder is not None
+# Should point to Chapter 02 (the latest one)
+assert encode_path(str(ch2_file.resolve())) in dynamic_folder["cover_url"]
+print("✓ Folder cover correctly selects latest comic (Chapter 02)")
+
+# Now simulate user downloading a new Chapter 03 with the newest timestamp
+ch3_file = latest_test_dir / "Chapter 03.cbz"
+with zipfile.ZipFile(str(ch3_file), 'w') as zf:
+    img = Image.new('RGB', (100, 100), color=(30, 30, 30))
+    buf = io.BytesIO()
+    img.save(buf, format="JPEG")
+    zf.writestr("page_1.jpg", buf.getvalue())
+latest_time = time.time() + 10
+os.utime(str(ch3_file), (latest_time, latest_time))
+
+# Browse directory again - cover must update dynamically to Chapter 03!
+res_browse_updated = client.get(f"/api/library/browse?encoded_path={shelf_encoded}")
+assert res_browse_updated.status_code == 200
+folders_updated = res_browse_updated.json()["folders"]
+dynamic_folder_updated = next((f for f in folders_updated if f["name"] == "Dynamic Cover Series"), None)
+assert dynamic_folder_updated is not None
+assert encode_path(str(ch3_file.resolve())) in dynamic_folder_updated["cover_url"]
+print("✓ Folder cover dynamically updated to newly downloaded comic (Chapter 03)")
+
 print("\n🎉 ALL TESTS PASSED SUCCESSFULLY!")
