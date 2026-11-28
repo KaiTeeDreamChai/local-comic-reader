@@ -67,6 +67,7 @@ class TouchController {
 
   // --- Pointer Events Handling ---
   handlePointerDown(e) {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     this.activePointers.set(e.pointerId, e);
 
     if (this.activePointers.size === 2) {
@@ -153,7 +154,7 @@ class TouchController {
         } else {
           this.lastTapTime = now;
           this.tapTimeout = setTimeout(() => {
-            this.onTap({ x: this.startX, y: this.startY });
+            this.onTap({ x: this.startX, y: this.startY, zoomed: this.scale > 1.05 });
           }, 240);
         }
       } else if (this.scale <= 1.05) {
@@ -254,7 +255,7 @@ class TouchController {
         } else {
           this.lastTapTime = now;
           this.tapTimeout = setTimeout(() => {
-            this.onTap({ x: touch.clientX, y: touch.clientY });
+            this.onTap({ x: touch.clientX, y: touch.clientY, zoomed: this.scale > 1.05 });
           }, 240);
         }
       } else if (this.scale <= 1.05) {

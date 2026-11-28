@@ -836,7 +836,11 @@ createApp({
           if (comicReader.readingDirection.value === 'rtl') comicReader.nextPageInternal();
           else comicReader.prevPageInternal();
         },
-        onTap: ({ x, y }) => {
+        onTap: ({ x, y, zoomed }) => {
+          if (zoomed) {
+            comicReader.toggleHud();
+            return;
+          }
           const width = window.innerWidth;
           const height = window.innerHeight;
 
@@ -874,6 +878,18 @@ createApp({
         }
       });
     };
+
+    watch(
+      () => [viewMode.value, comicReader.readingMode.value, currentComic.value?.type],
+      ([vMode, rMode, cType]) => {
+        if (vMode === 'reader' && rMode === 'paged' && cType && cType !== 'book' && cType !== 'video') {
+          nextTick(() => initTouch());
+        } else if (touchController) {
+          touchController.destroy();
+          touchController = null;
+        }
+      }
+    );
 
     // 13. Keyboard Shortcuts
     const handleKeyDown = (e) => {
