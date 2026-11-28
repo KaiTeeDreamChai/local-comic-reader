@@ -165,6 +165,32 @@ createApp({
     // 7. Compose Submodules
     const novelReader = window.useNovelReader(currentComic, currentPageIndex);
     const comicReader = window.useComicReader(currentComic, currentPageIndex, weakNetworkMode, t);
+    const refreshBookshelvesQuietly = async () => {
+      try {
+        const data = await window.API.browseLibrary('');
+        if (data && data.is_root) {
+          bookshelves.value = data.bookshelves || [];
+        }
+      } catch (e) {
+        console.warn('Failed to refresh bookshelves:', e);
+      }
+    };
+    const ehentai = window.useEHentai({
+      openComic: (comic) => openComic(comic),
+      refreshBookshelves: refreshBookshelvesQuietly,
+      showSettingsModal,
+      t
+    });
+
+    const openEHentaiView = () => {
+      viewMode.value = 'library';
+      libraryViewMode.value = 'ehentai';
+      currentPath.value = 'ehentai';
+      breadcrumbs.value = [{ name: t('home'), encoded_path: '' }, { name: '🌐 E-Hentai', is_collection: true }];
+      showMobileMenu.value = false;
+      ehentai.loadEHConfig();
+      ehentai.refreshEHDownloads();
+    };
 
     const saveSettings = () => {
       if (comicReader) {
@@ -936,6 +962,8 @@ createApp({
         loginPassword.value = '';
         await loadCollections();
         await loadLibrary();
+        await ehentai.loadEHConfig();
+        await ehentai.refreshEHDownloads();
       } catch (e) {
         loginError.value = e.message || '密码验证失败';
       } finally {
@@ -1094,6 +1122,8 @@ createApp({
       if (canProceed) {
         await loadCollections();
         await loadLibrary();
+        await ehentai.loadEHConfig();
+        await ehentai.refreshEHDownloads();
       }
     });
 
@@ -1112,9 +1142,13 @@ createApp({
       if (touchController) {
         touchController.destroy();
       }
+      ehentai.stopPolling();
     });
 
     return {
+      // E-Hentai
+      openEHentaiView,
+      ...ehentai,
       // Navigation & Library
       viewMode,
       libraryViewMode,

@@ -607,6 +607,47 @@ html.light .bg-indigo-800\/60 {
 html.light .bg-indigo-800\/60:hover {
   background-color: #c7d2fe !important;
 }
+html.light .bg-indigo-500\/20,
+html.light .bg-indigo-600\/20 {
+  background-color: #eef2ff !important;
+  border-color: #c7d2fe !important;
+}
+html.light .text-indigo-400 {
+  color: #4f46e5 !important;
+}
+html.light .border-indigo-500\/50,
+html.light .border-indigo-500\/40 {
+  border-color: #a5b4fc !important;
+}
+
+/* Emerald / Success / Downloaded */
+html.light .bg-emerald-500\/20,
+html.light .bg-emerald-600\/20,
+html.light .bg-emerald-950\/30 {
+  background-color: #ecfdf5 !important;
+  border-color: #a7f3d0 !important;
+}
+html.light .text-emerald-400 {
+  color: #059669 !important;
+}
+html.light .border-emerald-500\/50 {
+  border-color: #6ee7b7 !important;
+}
+
+/* Red / Delete / Error */
+html.light .bg-red-500\/20,
+html.light .bg-red-950\/40,
+html.light .bg-red-900\/20 {
+  background-color: #fef2f2 !important;
+  border-color: #fecaca !important;
+}
+html.light .text-red-400 {
+  color: #dc2626 !important;
+}
+html.light .border-red-500\/50,
+html.light .border-red-800\/50 {
+  border-color: #fca5a5 !important;
+}
 
 /* Additional Border Overrides */
 html.light .border-zinc-700\/80 { border-color: rgba(203, 213, 225, 0.8) !important; }

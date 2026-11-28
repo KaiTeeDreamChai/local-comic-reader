@@ -22,6 +22,15 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "remote_password_hash": "",
         "remote_password_salt": "",
         "auth_secret_key": ""
+    },
+    "ehentai": {
+        "proxy_url": "",
+        "download_dir": "",
+        "bookshelf_name": "E-Hentai",
+        "download_format": "folder",  # "folder" | "zip"
+        "concurrency": 2,
+        "request_interval_ms": 400,
+        "timeout_seconds": 30
     }
 }
 
@@ -43,10 +52,54 @@ def load_config() -> Dict[str, Any]:
                 data["settings"] = {}
             for k, v in DEFAULT_CONFIG["settings"].items():
                 data["settings"].setdefault(k, copy.deepcopy(v))
+            if not isinstance(data.get("ehentai"), dict):
+                data["ehentai"] = {}
+            for k, v in DEFAULT_CONFIG["ehentai"].items():
+                data["ehentai"].setdefault(k, copy.deepcopy(v))
             return data
     except Exception as e:
         print(f"Error loading config: {e}")
         return copy.deepcopy(DEFAULT_CONFIG)
+
+
+def get_ehentai_config() -> Dict[str, Any]:
+    cfg = load_config()
+    return dict(cfg.get("ehentai", copy.deepcopy(DEFAULT_CONFIG["ehentai"])))
+
+
+def save_ehentai_config(updates: Dict[str, Any]) -> Dict[str, Any]:
+    cfg = load_config()
+    eh_cfg = cfg.setdefault("ehentai", copy.deepcopy(DEFAULT_CONFIG["ehentai"]))
+
+    if "proxy_url" in updates and updates["proxy_url"] is not None:
+        eh_cfg["proxy_url"] = str(updates["proxy_url"]).strip()
+    if "download_dir" in updates and updates["download_dir"] is not None:
+        eh_cfg["download_dir"] = str(updates["download_dir"]).strip()
+    if "bookshelf_name" in updates and updates["bookshelf_name"] is not None:
+        name = str(updates["bookshelf_name"]).strip()
+        eh_cfg["bookshelf_name"] = name or "E-Hentai"
+    if "download_format" in updates and updates["download_format"] is not None:
+        fmt = str(updates["download_format"]).strip().lower()
+        if fmt not in ("folder", "zip"):
+            raise ValueError("download_format 必须为 'folder' 或 'zip'")
+        eh_cfg["download_format"] = fmt
+    if "concurrency" in updates and updates["concurrency"] is not None:
+        eh_cfg["concurrency"] = max(1, min(5, int(updates["concurrency"])))
+    if "request_interval_ms" in updates and updates["request_interval_ms"] is not None:
+        eh_cfg["request_interval_ms"] = max(100, min(5000, int(updates["request_interval_ms"])))
+    if "timeout_seconds" in updates and updates["timeout_seconds"] is not None:
+        eh_cfg["timeout_seconds"] = max(5, min(120, int(updates["timeout_seconds"])))
+
+    save_config(cfg)
+    return dict(eh_cfg)
+
+
+def get_ehentai_download_dir() -> Path:
+    eh_cfg = get_ehentai_config()
+    custom_dir = eh_cfg.get("download_dir", "").strip()
+    if custom_dir:
+        return Path(custom_dir).expanduser().resolve()
+    return (CONFIG_DIR / "downloads" / "ehentai").resolve()
 
 
 def get_allowed_roots() -> List[Path]:

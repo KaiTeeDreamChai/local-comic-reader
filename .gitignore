@@ -26,6 +26,8 @@ wheels/
 # Data & Cache
 data/cache/
 data/config.json
+data/ehentai_downloads.json
+data/downloads/
 test_data/
 
 # OS Specific

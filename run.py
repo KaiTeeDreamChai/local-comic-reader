@@ -18,7 +18,9 @@ REQUIRED_PACKAGES = {
     "pymupdf": "pymupdf",
     "PIL": "pillow",
     "natsort": "natsort",
-    "multipart": "python-multipart"
+    "multipart": "python-multipart",
+    "httpx": "httpx[socks]",
+    "bs4": "beautifulsoup4"
 }
 
 

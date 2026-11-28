@@ -355,4 +355,187 @@ finally:
     with reader_module._MEM_THUMB_CACHE_LOCK:
         reader_module._MEM_THUMB_CACHE.clear()
 
+# 9. E-Hentai parser, SSRF proxy protection, config & mocked download -> bookshelf integration
+import asyncio
+from backend.ehentai.parser import (
+    EHQuotaExceededError,
+    match_image_error,
+    parse_detail_page,
+    parse_gallery_list,
+    parse_image_page,
+)
+from backend.ehentai.downloader import EHDownloadManager
+
+compact_html = """
+<div class="searchtext"><p>Found 1,234 results.</p></div>
+<a id="uprev" href="https://e-hentai.org/?prev=100">Prev</a>
+<a id="unext" href="https://e-hentai.org/?next=200">Next</a>
+<table class="itg gltc">
+  <tr><th>Category</th><th>Name</th></tr>
+  <tr>
+    <td class="gl1c glcat"><div class="cn">Manga</div></td>
+    <td class="gl2c">
+      <div class="glthumb"><div><img data-src="https://ehgt.org/t/ab/cd/test_l.jpg" style="height:296px;width:250px"></div></div>
+      <div><div id="posted_123456">2026-10-01 12:00</div><div class="ir" style="background-position:-16px -21px"></div></div>
+    </td>
+    <td class="gl3c glname">
+      <a href="https://e-hentai.org/g/123456/abcdef1234/">
+        <div class="glink">[Test Artist] Sample EH Manga</div>
+        <div class="gltc"><div class="gt" title="language:chinese">chinese</div><div class="gt" title="female:twintails">twintails</div></div>
+      </a>
+    </td>
+    <td class="gl4c glhide"><div><a href="#">uploader1</a></div><div>2 pages</div></td>
+  </tr>
+</table>
+"""
+parsed_list = parse_gallery_list(compact_html)
+assert len(parsed_list["galleries"]) == 1
+g0 = parsed_list["galleries"][0]
+assert g0["gid"] == 123456 and g0["token"] == "abcdef1234"
+assert g0["category"] == "Manga" and g0["page_count"] == 2
+assert g0["rating"] == 3.5, f"Expected 3.5 rating, got {g0['rating']}"
+assert g0["language"] == "chinese"
+assert parsed_list["prev_gid"] == "100" and parsed_list["next_gid"] == "200"
+
+detail_html = """
+<h1 id="gn">[Test Artist] Sample EH Manga</h1>
+<h1 id="gj">[テスト] サンプル</h1>
+<div id="gd1"><div style="width:250px;height:350px;background:url(https://ehgt.org/t/ab/cd/cover.jpg)"></div></div>
+<div id="gdc"><div class="cs">Manga</div></div>
+<div id="gdn"><a href="#">uploader1</a></div>
+<div id="rating_label">Average: 4.56</div>
+<div id="gdd"><table>
+  <tr><td class="gdt1">Posted:</td><td class="gdt2">2026-10-01 12:00</td></tr>
+  <tr><td class="gdt1">Language:</td><td class="gdt2">Chinese &nbsp;</td></tr>
+  <tr><td class="gdt1">File Size:</td><td class="gdt2">12.3 MB</td></tr>
+  <tr><td class="gdt1">Length:</td><td class="gdt2">2 pages</td></tr>
+</table></div>
+<div id="taglist"><table><tr><td><div id="td_female:twintails"></div></td></tr></table></div>
+<div class="gtb"><p class="gpc">Showing 1 - 2 of 2 images</p></div>
+<table class="ptt"><tr><td>&lt;</td><td><a href="#">1</a></td><td>&gt;</td></tr></table>
+<div id="gdt" class="gdt2024">
+  <a href="https://e-hentai.org/s/111111/123456-1"><div style="background:url('https://ehgt.org/m/1.jpg') 0px 0px"></div></a>
+  <a href="https://e-hentai.org/s/222222/123456-2"><div style="background:url('https://ehgt.org/m/2.jpg') -100px 0px"></div></a>
+</div>
+"""
+parsed_detail = parse_detail_page(detail_html, gallery_url="https://e-hentai.org/g/123456/abcdef1234/")
+assert parsed_detail["page_count"] == 2 and parsed_detail["thumbnails_page_count"] == 1
+assert len(parsed_detail["thumbnails"]) == 2
+assert parsed_detail["tags"]["female"] == ["twintails"]
+
+img_html = '<img id="img" src="https://test.hath.network/h/1/001.jpg"><a id="loadfail" onclick="return nl(\'ABC-123\')"></a>'
+parsed_img = parse_image_page(img_html)
+assert parsed_img["image_url"] == "https://test.hath.network/h/1/001.jpg"
+assert parsed_img["reload_key"] == "ABC-123"
+
+try:
+    parse_image_page('<img id="img" src="https://ehgt.org/g/509.gif">')
+    raise AssertionError("Expected EHQuotaExceededError for 509.gif")
+except EHQuotaExceededError:
+    pass
+
+assert match_image_error("Invalid token")[0] == "reparse"
+assert match_image_error("You have reached the image limit, and do not have sufficient GP to buy a download quota.")[0] == "pause_all"
+print("✓ E-Hentai parser & exception matcher verified")
+
+# 9.2 SSRF protection on proxy-image
+for bad_url in ["http://127.0.0.1:7891/api/config", "https://example.com/evil.jpg", "http://169.254.169.254/latest"]:
+    res_ssrf = client.get("/api/ehentai/proxy-image", params={"url": bad_url})
+    assert res_ssrf.status_code == 403, f"Expected 403 for SSRF URL {bad_url}, got {res_ssrf.status_code}"
+print("✓ E-Hentai proxy-image SSRF whitelist verified")
+
+# 9.3 E-Hentai config & mocked end-to-end download (folder & zip) -> bookshelf
+orig_cfg_eh = CONFIG_FILE.read_text(encoding="utf-8") if CONFIG_FILE.exists() else None
+try:
+    res_eh_cfg = client.post(
+        "/api/ehentai/config",
+        json={"proxy_url": "http://127.0.0.1:7890", "download_format": "zip", "concurrency": 2},
+    )
+    assert res_eh_cfg.status_code == 200
+    assert res_eh_cfg.json()["config"]["download_format"] == "zip"
+    assert client.post("/api/ehentai/config", json={"download_format": "invalid"}).status_code == 400
+
+    class MockEHClient:
+        async def fetch_detail_page(self, gid, token, page=0):
+            return {
+                "gid": gid,
+                "token": token,
+                "title": "Mock / Gallery: Test?",
+                "cover_url": "https://ehgt.org/t/cover.jpg",
+                "category": "Manga",
+                "uploader": "tester",
+                "rating": 4.8,
+                "page_count": 2,
+                "image_count": 2,
+                "thumbnails_page_count": 1,
+                "image_no_from": 0,
+                "tags": {"female": ["twintails"]},
+                "thumbnails": [
+                    {"href": f"https://e-hentai.org/s/aaa/{gid}-1", "thumb_url": ""},
+                    {"href": f"https://e-hentai.org/s/bbb/{gid}-2", "thumb_url": ""},
+                ],
+            }
+
+        async def fetch_image_page(self, href, reload_key=None):
+            idx = "1" if href.endswith("-1") else "2"
+            return {"image_url": f"https://mock.hath.network/{idx}.png", "reload_key": "R1"}
+
+        async def stream_download_image(self, url, dest_part_path, cancel_event=None, progress_cb=None):
+            img = Image.new("RGB", (200, 300), color=(40, 80, 120))
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            data = buf.getvalue()
+            dest_part_path.parent.mkdir(parents=True, exist_ok=True)
+            dest_part_path.write_bytes(data)
+            if progress_cb:
+                progress_cb(len(data))
+            return "image/png", None
+
+    with tempfile.TemporaryDirectory() as eh_dl_tmp:
+        dl_root = Path(eh_dl_tmp)
+        state_file = dl_root / "eh_state.json"
+        mgr = EHDownloadManager(state_file=state_file)
+        mock_client = MockEHClient()
+
+        async def _run_both_modes():
+            await mgr.enqueue(
+                gid=900001,
+                token="tok1",
+                title="Mock / Gallery: Test?",
+                download_format="folder",
+                client_override=mock_client,
+                download_dir_override=dl_root,
+            )
+            await mgr._running_jobs[900001]
+
+            await mgr.enqueue(
+                gid=900002,
+                token="tok2",
+                title="Mock Zip Gallery",
+                download_format="zip",
+                client_override=mock_client,
+                download_dir_override=dl_root,
+            )
+            await mgr._running_jobs[900002]
+
+        asyncio.run(_run_both_modes())
+        tasks = {t["gid"]: t for t in mgr.list_tasks()}
+        assert tasks[900001]["status"] == "completed"
+        assert Path(tasks[900001]["local_path"]).is_dir()
+        assert tasks[900002]["status"] == "completed"
+        assert Path(tasks[900002]["local_path"]).is_file() and tasks[900002]["local_path"].endswith(".zip")
+
+        # Verify auto-registered bookshelf & readable via comic endpoints
+        for gid_check in (900001, 900002):
+            cid = tasks[gid_check]["local_comic_id"]
+            r_det = client.get(f"/api/comic/details?comic_id={cid}")
+            assert r_det.status_code == 200, f"Details failed for {gid_check}: {r_det.text}"
+            assert r_det.json()["total_pages"] == 2
+        r_zip_dl = client.get(f"/api/comic/download?comic_id={tasks[900002]['local_comic_id']}")
+        assert r_zip_dl.status_code == 200 and zipfile.is_zipfile(io.BytesIO(r_zip_dl.content))
+    print("✓ E-Hentai download (folder & zip) + auto-bookshelf + comic reader verified")
+finally:
+    if orig_cfg_eh is not None:
+        CONFIG_FILE.write_text(orig_cfg_eh, encoding="utf-8")
+
 print("\n🎉 ALL TESTS PASSED SUCCESSFULLY!")

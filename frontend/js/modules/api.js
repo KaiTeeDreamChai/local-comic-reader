@@ -200,6 +200,98 @@ const API = {
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || '防火墙放行失败');
     return data;
+  },
+
+  // E-Hentai Integration
+  async getEHConfig() {
+    const res = await fetch('/api/ehentai/config');
+    if (!res.ok) throw new Error('获取 E-Hentai 配置失败');
+    return await res.json();
+  },
+
+  async saveEHConfig(config) {
+    const res = await fetch('/api/ehentai/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(config)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '保存 E-Hentai 配置失败');
+    return data;
+  },
+
+  async testEHProxy() {
+    const res = await fetch('/api/ehentai/test-proxy', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '测试代理连接失败');
+    return data;
+  },
+
+  async searchEHentai({ q = '', excluded_cats = '', next_gid = '', prev_gid = '', min_rating = 0 } = {}) {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (excluded_cats) params.set('excluded_cats', excluded_cats);
+    if (next_gid) params.set('next_gid', next_gid);
+    if (prev_gid) params.set('prev_gid', prev_gid);
+    if (min_rating) params.set('min_rating', String(min_rating));
+    const res = await fetch(`/api/ehentai/search?${params.toString()}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '搜索 E-Hentai 失败');
+    return data;
+  },
+
+  async getEHGalleryDetail(gid, token) {
+    const res = await fetch(`/api/ehentai/gallery/${gid}/${encodeURIComponent(token)}`);
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '获取画廊详情失败');
+    return data;
+  },
+
+  async startEHDownload(payload) {
+    const res = await fetch('/api/ehentai/downloads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '加入下载队列失败');
+    return data;
+  },
+
+  async getEHDownloads() {
+    const res = await fetch('/api/ehentai/downloads');
+    if (!res.ok) throw new Error('获取下载列表失败');
+    return await res.json();
+  },
+
+  async pauseEHDownload(gid) {
+    const res = await fetch(`/api/ehentai/downloads/${gid}/pause`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '暂停下载失败');
+    return data;
+  },
+
+  async resumeEHDownload(gid) {
+    const res = await fetch(`/api/ehentai/downloads/${gid}/resume`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '恢复下载失败');
+    return data;
+  },
+
+  async retryEHDownload(gid) {
+    const res = await fetch(`/api/ehentai/downloads/${gid}/retry`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '重试下载失败');
+    return data;
+  },
+
+  async deleteEHDownload(gid, deleteFiles = false) {
+    const res = await fetch(`/api/ehentai/downloads/${gid}?delete_files=${deleteFiles ? 'true' : 'false'}`, {
+      method: 'DELETE'
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '移除任务失败');
+    return data;
   }
 };
 

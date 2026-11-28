@@ -1,7 +1,7 @@
 # 📈 PROGRESS.md — 项目进度、功能清单与演进路线
 
-> **当前版本**：`v1.3.9`  
-> **当前阶段**：**生产级多端流式阅读私有云（安全边界加固与性能优化）**  
+> **当前版本**：`v1.4.0`  
+> **当前阶段**：**生产级多端流式阅读私有云（E-Hentai 在线搜漫下载与自动入库）**  
 > **最后更新时间**：`2026-11-28`
 
 ---
@@ -81,6 +81,11 @@
 - [x] **稍后再看队列 (Read Later)**：一键暂存待读作品。
 - [x] **自定义分类文件夹 (Categories)**：用户可自定义任意标签（如“热血”、“日漫”、“画集”），同一个作品可关联多个分类，支持分类重命名与一键批量管理。
 
+### 7. 🌐 E-Hentai 在线搜索、下载与自动入库（第一/二阶段）
+- [x] **代理配置与连通性测试**：支持 HTTP / SOCKS5 本地代理，一键测试与 E-Hentai 的连通延迟与 IP 状态。
+- [x] **多格式搜索与画廊详情预览**：支持关键词搜索、10 分类位掩码筛选、最低评分过滤、游标翻页以及画廊标签/元数据详情弹窗。
+- [x] **单本点击下载与自动入库书架**：默认保存为散图文件夹（即下即看），也支持下载后自动打包为 `.zip`（方便阅读器导出）；下载完成自动注册/更新至本地 E-Hentai 书架并支持一键直达阅读。
+
 ---
 
 ## 三、 系统健康状态与指标
@@ -116,6 +121,25 @@
 ## 五、 变更与演进记录 (Changelog & Audit Log)
 
 > 💡 **记录规范说明**：任何 AI Agent（或协作者）在完成代码调整、架构演进或缺陷修复后，必须在此处追加记录，明确日期、涉及文件、改动缘由与验证情况。
+
+### 📅 2026-11-28 — 新增 E-Hentai 关键词搜索、单本下载与自动加入本地书架功能
+- **负责人**：`Gemini Agent`
+- **变更类型**：`Feature` (E-Hentai 在线搜漫、下载引擎与自动书架入库)
+- **涉及文件**：
+  - `requirements.txt`、`run.py`、`.gitignore` (新增 `httpx[socks]`、`beautifulsoup4` 依赖并忽略下载目录与任务状态文件)
+  - `backend/config.py` (新增 `ehentai` 配置节，含代理地址、下载目录、默认 `folder`/`zip` 格式、并发与限流参数)
+  - `backend/ehentai/__init__.py`、`backend/ehentai/parser.py` (参考 JHenTai 移植 4 种列表 DOM 解析、详情页解析、图片页与 509 配额检测、错误页指纹匹配)
+  - `backend/ehentai/client.py` (基于 `httpx.AsyncClient` 的代理请求客户端、限流器、以及白名单防 SSRF 封面代理与缓存)
+  - `backend/ehentai/downloader.py` (三段式异步下载流水线、断点续传、`nl` 重解析、可选 `.zip` 打包与自动注册 E-Hentai 本地书架)
+  - `backend/routers/ehentai.py`、`backend/routers/__init__.py` (注册 `/api/ehentai/*` 全套搜索、详情、代理图、配置与下载管理接口)
+  - `frontend/js/modules/api.js`、`frontend/js/modules/ehentai.js`、`frontend/js/app.js`、`frontend/js/i18n.js`、`frontend/css/style.css`、`frontend/index.html` (保持 Zero-Build 与暗/亮双主题统一设计语言，新增 E-Hentai 视图、详情弹窗、下载队列弹窗及设置面板)
+  - `test_app.py` (补充 HTML 解析、SSRF 防护、配置校验、散图/ZIP 下载自动入库与阅读端到端集成测试)
+  - `PROGRESS.md` (升级版本至 `v1.4.0` 并记录功能清单与变更日志)
+- **详细改动说明与设计决策**：
+  1. **代理访问与安全边界**：遵循现阶段表站优先路线，通过服务端配置的 HTTP/SOCKS5 代理访问 `e-hentai.org`，所有封面图均通过严格域名白名单（`ehgt.org` / `e-hentai.org` / `hath.network`）代理至前端。
+  2. **下载格式与自动入库**：默认以散图文件夹保存实现零耗时即下即看；可选在下载完成后自动打包为 `.zip` 便于直接导出下载。落盘路径经标题清洗与白名单校验，并自动幂等注册为本地书架目录。
+  3. **统一 UI 设计语言**：严格沿用现有顶部胶囊按钮、`.comic-card` 网格卡片、模态弹窗及 `html.light` 亮色适配体系，保持 Zero-Build 零构建链。
+- **测试验证结论**：`test_app.py` 全部原有测试与新增 E-Hentai 单元测试、Mock 下载入库集成测试 100% 通过。
 
 ### 📅 2026-11-28 — 安全边界加固、LRU 缩略图缓存优化与调试残留清理
 - **负责人**：`Gemini Agent`

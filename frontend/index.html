@@ -53,7 +53,7 @@
   <script src="/static/vendor/vue.global.prod.js"></script>
 
   <!-- Custom Touch and Animation CSS -->
-  <link rel="stylesheet" href="/static/css/style.css?v=1.3.7">
+  <link rel="stylesheet" href="/static/css/style.css?v=1.4.0">
 </head>
 <body class="bg-zinc-950 text-zinc-100 h-full flex flex-col overflow-hidden font-sans antialiased select-none">
   <div id="app" class="h-full flex flex-col" v-cloak>
@@ -227,6 +227,20 @@
             </svg>
             <span>{{ t('navCategories') }}</span>
             <span v-if="categories.length > 0" class="px-1.5 py-0.2 bg-blue-500/90 text-white rounded-full text-[10px]">{{ categories.length }}</span>
+          </button>
+
+          <!-- E-Hentai Search & Download Button -->
+          <button 
+            @click="openEHentaiView" 
+            :title="t('navEHentai')"
+            :class="libraryViewMode === 'ehentai' ? 'bg-indigo-500/20 text-indigo-400 border-indigo-500/50 shadow-indigo-500/10' : 'bg-zinc-800/80 border-zinc-700/60 text-zinc-300 hover:text-white'"
+            class="flex items-center gap-1.5 px-3 py-1.5 border rounded-lg text-xs font-semibold shadow-sm transition-all select-none"
+          >
+            <svg class="w-4 h-4 text-indigo-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"></path>
+            </svg>
+            <span>{{ t('navEHentai') }}</span>
+            <span v-if="ehActiveDownloadCount > 0" class="px-1.5 py-0.2 bg-indigo-500/90 text-white rounded-full text-[10px]">{{ ehActiveDownloadCount }}</span>
           </button>
 
           <!-- Weak Network Turbo Boost Toggle Button -->
@@ -471,6 +485,23 @@
                   <span class="text-sm font-medium">{{ t('navCategories') }}</span>
                 </div>
                 <span v-if="categories.length > 0" class="px-2 py-0.5 bg-blue-500 text-white rounded-full text-xs font-semibold">{{ categories.length }}</span>
+              </button>
+
+              <!-- E-Hentai -->
+              <button 
+                @click="openEHentaiView" 
+                class="w-full flex items-center justify-between p-3 rounded-xl transition-all"
+                :class="libraryViewMode === 'ehentai' ? 'bg-indigo-500/20 text-indigo-300 border border-indigo-500/40' : 'bg-zinc-800/70 hover:bg-zinc-800 text-zinc-200'"
+              >
+                <div class="flex items-center gap-3">
+                  <div class="p-2 rounded-lg bg-indigo-600/20 text-indigo-400">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9"></path>
+                    </svg>
+                  </div>
+                  <span class="text-sm font-medium">{{ t('navEHentai') }}</span>
+                </div>
+                <span v-if="ehActiveDownloadCount > 0" class="px-2 py-0.5 bg-indigo-500 text-white rounded-full text-xs font-semibold">{{ ehActiveDownloadCount }}</span>
               </button>
 
               <!-- Bookshelf Manage -->
@@ -1072,6 +1103,211 @@
                   </button>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- D2. E-Hentai 在线搜索与下载视图 (E-HENTAI VIEW) -->
+        <div v-else-if="libraryViewMode === 'ehentai'">
+          <!-- Search & Filter Toolbar -->
+          <div class="bg-zinc-900/80 border border-zinc-800 rounded-2xl p-3 sm:p-4 mb-5 space-y-3 shadow-sm">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+              <h2 class="text-base sm:text-lg font-bold text-zinc-100 flex items-center gap-2 shrink-0">
+                <span class="text-indigo-400">🌐</span>
+                <span>{{ t('ehTitle') }}</span>
+                <span v-if="ehTotalText" class="text-[11px] font-normal text-zinc-400 hidden sm:inline">{{ ehTotalText }}</span>
+              </h2>
+              <div class="flex items-center gap-2 flex-wrap">
+                <button
+                  @click="refreshEHDownloads(); ehShowDownloadsModal = true;"
+                  class="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700/80 text-zinc-200 rounded-xl text-xs font-semibold transition-all"
+                >
+                  <span>⬇️</span>
+                  <span>{{ t('ehDownloadQueue') }}</span>
+                  <span v-if="ehDownloads.length > 0" class="px-1.5 py-0.2 rounded-full text-[10px] font-bold" :class="ehActiveDownloadCount > 0 ? 'bg-indigo-500 text-white' : 'bg-zinc-700 text-zinc-300'">{{ ehDownloads.length }}</span>
+                </button>
+                <button
+                  @click="openEHSettings"
+                  class="flex items-center gap-1.5 px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 border border-zinc-700/80 text-zinc-300 hover:text-white rounded-xl text-xs font-semibold transition-all"
+                >
+                  <span>⚙️</span>
+                  <span>{{ t('ehProxyConfigBtn') }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Search Input Row -->
+            <div class="flex gap-2">
+              <div class="relative flex-1">
+                <input
+                  v-model="ehQuery"
+                  @keyup.enter="searchEHentai()"
+                  type="text"
+                  :placeholder="t('ehSearchPlaceholder')"
+                  class="w-full bg-zinc-800/90 border border-zinc-700 text-zinc-200 text-sm rounded-xl pl-9 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                >
+                <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                </svg>
+              </div>
+              <select
+                v-model.number="ehMinRating"
+                class="bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 shrink-0"
+              >
+                <option :value="0">{{ t('ehRatingAll') }}</option>
+                <option :value="2">2★+</option>
+                <option :value="3">3★+</option>
+                <option :value="4">4★+</option>
+              </select>
+              <button
+                @click="searchEHentai()"
+                :disabled="ehSearching"
+                class="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md transition-all shrink-0"
+              >
+                {{ ehSearching ? t('ehSearching') : t('ehSearchBtn') }}
+              </button>
+            </div>
+
+            <!-- Category Pills -->
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="cat in ehCategoryList"
+                :key="cat.key"
+                @click="toggleEHCategory(cat.key)"
+                :class="!ehExcludedCats.has(cat.key) ? 'bg-blue-600/20 text-blue-300 border-blue-500/50' : 'bg-zinc-800/50 text-zinc-500 border-zinc-700/50 line-through'"
+                class="px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-all"
+              >
+                {{ cat.label }}
+              </button>
+            </div>
+          </div>
+
+          <!-- Error Banner -->
+          <div v-if="ehError" class="mb-4 p-3 bg-red-950/60 border border-red-800 text-red-300 rounded-xl text-xs flex items-center justify-between gap-3">
+            <span>{{ ehError }}</span>
+            <button @click="openEHSettings" class="px-2.5 py-1 bg-red-500/20 border border-red-500/50 rounded-lg text-xs font-semibold shrink-0">
+              {{ t('ehProxyConfigBtn') }}
+            </button>
+          </div>
+
+          <!-- Loading Skeletons -->
+          <div v-if="ehSearching" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+            <div v-for="n in 12" :key="n" class="skeleton aspect-[3/4] rounded-xl"></div>
+          </div>
+
+          <!-- Initial Guide State -->
+          <div v-else-if="!ehHasSearched" class="text-center py-20 border-2 border-dashed border-zinc-800 rounded-2xl p-8">
+            <div class="w-16 h-16 mx-auto rounded-2xl bg-indigo-600/20 text-indigo-400 flex items-center justify-center mb-4 text-2xl">
+              🌐
+            </div>
+            <h3 class="text-base font-semibold text-zinc-200 mb-1">{{ t('ehEmptyTitle') }}</h3>
+            <p class="text-sm text-zinc-400 max-w-md mx-auto mb-5">{{ t('ehEmptyDesc') }}</p>
+            <button @click="searchEHentai()" class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-semibold shadow-lg shadow-blue-600/30">
+              {{ t('ehSearchBtn') }}
+            </button>
+          </div>
+
+          <!-- No Results -->
+          <div v-else-if="ehResults.length === 0" class="text-center py-16 text-zinc-500 border-2 border-dashed border-zinc-800 rounded-2xl p-8">
+            <p class="text-sm">{{ t('ehNoResults') }}</p>
+          </div>
+
+          <!-- Gallery Results Grid -->
+          <div v-else>
+            <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+              <div
+                v-for="item in ehResults"
+                :key="item.gid"
+                @click="openEHGalleryDetail(item)"
+                class="comic-card group relative bg-zinc-900 border border-zinc-800 rounded-xl overflow-hidden cursor-pointer flex flex-col transition-all duration-300 hover:border-zinc-700"
+              >
+                <div class="aspect-[3/4] bg-zinc-800 relative overflow-hidden flex items-center justify-center">
+                  <img
+                    v-if="item.proxied_cover_url"
+                    :src="item.proxied_cover_url"
+                    loading="lazy"
+                    alt=""
+                    class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                  >
+                  <div v-else class="text-zinc-600 text-xs">{{ t('noCover') }}</div>
+
+                  <div v-if="item.category" class="cover-badge absolute top-2 left-2 px-1.5 py-0.5 bg-black/75 backdrop-blur rounded text-[9px] font-bold uppercase text-zinc-200 z-10">
+                    {{ item.category }}
+                  </div>
+
+                  <div
+                    v-if="item.download_status === 'completed'"
+                    class="absolute top-2 right-2 px-1.5 py-0.5 bg-emerald-600 text-white rounded text-[9px] font-bold z-10 shadow"
+                  >
+                    {{ t('ehStatusCompleted') }}
+                  </div>
+                  <div
+                    v-else-if="item.download_status === 'downloading' || item.download_status === 'queued'"
+                    class="absolute top-2 right-2 px-1.5 py-0.5 bg-blue-600 text-white rounded text-[9px] font-bold z-10 shadow"
+                  >
+                    {{ item.downloaded_pages }}/{{ item.page_count || '?' }}
+                  </div>
+
+                  <div v-if="item.page_count" class="cover-badge absolute bottom-2 right-2 px-1.5 py-0.5 bg-black/75 backdrop-blur rounded text-[10px] font-medium text-zinc-300 z-10">
+                    {{ item.page_count }}P
+                  </div>
+                </div>
+
+                <div class="p-2.5 flex flex-col justify-between flex-1 bg-zinc-900 gap-2">
+                  <h4 class="font-medium text-xs text-zinc-100 group-hover:text-blue-400 transition-colors line-clamp-2 leading-relaxed" :title="item.title">
+                    {{ item.title }}
+                  </h4>
+
+                  <div class="flex items-center justify-between pt-1.5 border-t border-zinc-800/80 mt-auto gap-1.5">
+                    <span class="text-[10px] text-amber-400 font-mono truncate">
+                      ★ {{ item.rating ? item.rating.toFixed(1) : '-' }}
+                    </span>
+
+                    <button
+                      v-if="item.download_status === 'completed' && item.local_comic_id"
+                      @click.stop="handleOpenDownloaded(item)"
+                      class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600/20 text-emerald-400 border border-emerald-500/50 hover:bg-emerald-600/30 transition-all active:scale-95 shrink-0"
+                    >
+                      <span>📖</span>
+                      <span>{{ t('ehReadNowBtn') }}</span>
+                    </button>
+                    <button
+                      v-else-if="item.download_status === 'downloading' || item.download_status === 'queued'"
+                      @click.stop="refreshEHDownloads(); ehShowDownloadsModal = true;"
+                      class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600/20 text-indigo-400 border border-indigo-500/50 transition-all shrink-0"
+                    >
+                      <span>⏳</span>
+                      <span>{{ t('ehDownloadingBtn') }}</span>
+                    </button>
+                    <button
+                      v-else
+                      @click.stop="handleStartDownload(item)"
+                      class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold bg-blue-600/20 text-blue-300 border border-blue-500/50 hover:bg-blue-600/30 transition-all active:scale-95 shrink-0"
+                    >
+                      <span>⬇️</span>
+                      <span>{{ t('ehDownloadBtn') }}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Cursor Pagination -->
+            <div v-if="ehPrevGid || ehNextGid" class="flex items-center justify-center gap-3 mt-6 pb-8">
+              <button
+                @click="searchEHentai({ prevGid: ehPrevGid })"
+                :disabled="!ehPrevGid || ehSearching"
+                class="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-200 rounded-xl text-xs font-semibold border border-zinc-700 transition-colors"
+              >
+                ← {{ t('ehPrevPage') }}
+              </button>
+              <button
+                @click="searchEHentai({ nextGid: ehNextGid })"
+                :disabled="!ehNextGid || ehSearching"
+                class="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 disabled:opacity-40 disabled:cursor-not-allowed text-zinc-200 rounded-xl text-xs font-semibold border border-zinc-700 transition-colors"
+              >
+                {{ t('ehNextPage') }} →
+              </button>
             </div>
           </div>
         </div>
@@ -2906,6 +3142,96 @@
             </div>
           </div>
 
+          <!-- 5. E-Hentai 代理与下载设置 -->
+          <div class="pt-3 border-t border-zinc-800 space-y-3">
+            <h4 class="text-xs font-bold text-zinc-200 flex items-center gap-1.5">
+              <span>🌐</span>
+              <span>{{ t('ehSettingsTitle') }}</span>
+            </h4>
+
+            <div class="space-y-2.5 bg-zinc-800/60 p-3 rounded-xl border border-zinc-750">
+              <div>
+                <label class="block text-[11px] text-zinc-400 mb-1">{{ t('ehProxyLabel') }}</label>
+                <div class="flex gap-2">
+                  <input
+                    type="text"
+                    v-model="ehConfig.proxy_url"
+                    :placeholder="t('ehProxyPlaceholder')"
+                    class="flex-1 px-3 py-1.5 bg-zinc-900 border border-zinc-700 rounded-lg text-xs text-zinc-200 font-mono outline-none focus:border-blue-500"
+                  >
+                  <button
+                    type="button"
+                    @click="handleTestEHProxy"
+                    :disabled="ehTestingProxy"
+                    class="px-2.5 py-1.5 bg-zinc-700 hover:bg-zinc-600 disabled:opacity-50 text-zinc-200 rounded-lg text-[11px] font-semibold shrink-0"
+                  >
+                    {{ ehTestingProxy ? t('ehTestingProxy') : t('ehTestProxyBtn') }}
+                  </button>
+                </div>
+                <div v-if="ehProxyTestResult" class="mt-1.5 p-2 rounded-lg text-[11px] border" :class="ehProxyTestResult.ok ? 'bg-emerald-950/60 border-emerald-800 text-emerald-300' : 'bg-red-950/60 border-red-800 text-red-300'">
+                  {{ ehProxyTestResult.message }}
+                </div>
+              </div>
+
+              <div>
+                <label class="block text-[11px] text-zinc-400 mb-1">{{ t('ehDownloadDirLabel') }}</label>
+                <input
+                  type="text"
+                  v-model="ehConfig.download_dir"
+                  :placeholder="ehConfig.effective_download_dir || t('ehDownloadDirPlaceholder')"
+                  class="w-full px-3 py-1.5 bg-zinc-900 border border-zinc-700 rounded-lg text-xs text-zinc-200 font-mono outline-none focus:border-blue-500"
+                >
+              </div>
+
+              <div>
+                <label class="block text-[11px] text-zinc-400 mb-1.5">{{ t('ehDownloadFormatLabel') }}</label>
+                <div class="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    @click="ehConfig.download_format = 'folder'"
+                    :class="ehConfig.download_format === 'folder' ? 'bg-blue-600 text-white font-bold border-blue-500' : 'bg-zinc-900 text-zinc-300 border-zinc-700 hover:bg-zinc-700'"
+                    class="py-1.5 px-2.5 rounded-lg border text-[11px] transition-all"
+                  >
+                    📁 {{ t('ehFormatFolder') }}
+                  </button>
+                  <button
+                    type="button"
+                    @click="ehConfig.download_format = 'zip'"
+                    :class="ehConfig.download_format === 'zip' ? 'bg-blue-600 text-white font-bold border-blue-500' : 'bg-zinc-900 text-zinc-300 border-zinc-700 hover:bg-zinc-700'"
+                    class="py-1.5 px-2.5 rounded-lg border text-[11px] transition-all"
+                  >
+                    📦 {{ t('ehFormatZip') }}
+                  </button>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-3 pt-1">
+                <div class="flex items-center gap-2">
+                  <label class="text-[11px] text-zinc-400">{{ t('ehConcurrencyLabel') }}</label>
+                  <select
+                    v-model.number="ehConfig.concurrency"
+                    class="bg-zinc-900 border border-zinc-700 text-zinc-200 text-xs rounded-lg px-2 py-1"
+                  >
+                    <option :value="1">1</option>
+                    <option :value="2">2</option>
+                    <option :value="3">3</option>
+                  </select>
+                </div>
+                <button
+                  type="button"
+                  @click="handleSaveEHConfig"
+                  :disabled="ehSavingConfig"
+                  class="px-3 py-1.5 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-lg text-xs font-semibold shadow transition-all"
+                >
+                  {{ ehSavingConfig ? '...' : t('ehSaveConfigBtn') }}
+                </button>
+              </div>
+              <div v-if="ehConfigMsg" class="p-2 bg-emerald-950/60 border border-emerald-800 text-[11px] text-emerald-300 rounded-lg">
+                {{ ehConfigMsg }}
+              </div>
+            </div>
+          </div>
+
           <!-- About Project Note -->
           <div class="pt-2 border-t border-zinc-800 text-[11px] text-zinc-500 leading-relaxed">
             <p>{{ t('aboutDesc') }}</p>
@@ -3092,6 +3418,164 @@
     </div>
 
     <!-- ========================================== -->
+    <!-- 7.5 E-HENTAI 画廊详情弹窗 -->
+    <!-- ========================================== -->
+    <div v-if="ehShowDetailModal && ehSelectedGallery" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-3xl w-full p-5 shadow-2xl max-h-[90vh] flex flex-col">
+        <div class="flex items-center justify-between pb-3 border-b border-zinc-800 shrink-0 gap-3">
+          <h3 class="font-bold text-sm sm:text-base text-zinc-100 truncate">
+            {{ ehSelectedGallery.title }}
+          </h3>
+          <button @click="ehShowDetailModal = false" class="text-zinc-400 hover:text-white p-1 rounded-lg shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <div class="py-4 space-y-4 overflow-y-auto flex-1 pr-1">
+          <div class="flex flex-col sm:flex-row gap-4">
+            <div class="w-36 sm:w-44 aspect-[3/4] bg-zinc-800 rounded-xl overflow-hidden shrink-0 mx-auto sm:mx-0 flex items-center justify-center">
+              <img v-if="ehSelectedGallery.proxied_cover_url" :src="ehSelectedGallery.proxied_cover_url" class="w-full h-full object-cover">
+              <span v-else class="text-xs text-zinc-500">{{ t('noCover') }}</span>
+            </div>
+            <div class="flex-1 min-w-0 space-y-2 text-xs">
+              <p v-if="ehSelectedGallery.japanese_title" class="text-zinc-400 leading-relaxed">{{ ehSelectedGallery.japanese_title }}</p>
+              <div class="flex flex-wrap gap-2 pt-1">
+                <span v-if="ehSelectedGallery.category" class="px-2 py-0.5 rounded-lg bg-indigo-500/20 text-indigo-400 border border-indigo-500/40 font-semibold">{{ ehSelectedGallery.category }}</span>
+                <span v-if="ehSelectedGallery.page_count" class="px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-300 border border-zinc-700">{{ ehSelectedGallery.page_count }}P</span>
+                <span v-if="ehSelectedGallery.size" class="px-2 py-0.5 rounded-lg bg-zinc-800 text-zinc-300 border border-zinc-700">{{ ehSelectedGallery.size }}</span>
+                <span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40">★ {{ ehSelectedGallery.rating ? ehSelectedGallery.rating.toFixed(2) : '-' }}</span>
+              </div>
+              <div class="text-zinc-400 space-y-1 pt-1">
+                <div v-if="ehSelectedGallery.uploader">Uploader: <span class="text-zinc-200">{{ ehSelectedGallery.uploader }}</span></div>
+                <div v-if="ehSelectedGallery.language">Language: <span class="text-zinc-200">{{ ehSelectedGallery.language }}</span></div>
+                <div v-if="ehSelectedGallery.publish_time">Posted: <span class="text-zinc-200">{{ ehSelectedGallery.publish_time }}</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tags -->
+          <div v-if="ehSelectedGallery.tags && !Array.isArray(ehSelectedGallery.tags)" class="space-y-1.5 pt-2 border-t border-zinc-800">
+            <div v-for="(tagList, ns) in ehSelectedGallery.tags" :key="ns" class="flex flex-wrap items-center gap-1.5 text-[11px]">
+              <span class="text-zinc-400 font-semibold min-w-[68px]">{{ ns }}:</span>
+              <span v-for="tag in tagList" :key="tag" class="px-2 py-0.5 bg-zinc-800 border border-zinc-700 text-zinc-200 rounded-md">{{ tag }}</span>
+            </div>
+          </div>
+
+          <div v-if="ehDetailLoading" class="text-center py-6 text-xs text-zinc-400">正在加载画廊详情与预览...</div>
+        </div>
+
+        <div class="pt-3 border-t border-zinc-800 flex items-center justify-end gap-2 shrink-0">
+          <button @click="ehShowDetailModal = false" class="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-semibold">
+            {{ t('btnDone') }}
+          </button>
+          <button
+            v-if="ehSelectedGallery.download_status === 'completed' && ehSelectedGallery.local_comic_id"
+            @click="handleOpenDownloaded(ehSelectedGallery)"
+            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl text-xs font-bold shadow transition-colors"
+          >
+            📖 {{ t('ehDetailOpenBtn') }}
+          </button>
+          <button
+            v-else
+            @click="handleStartDownload(ehSelectedGallery)"
+            class="px-4 py-2 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold shadow transition-colors"
+          >
+            ⬇️ {{ t('ehDetailDownloadBtn') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
+    <!-- 7.6 E-HENTAI 下载队列弹窗 -->
+    <!-- ========================================== -->
+    <div v-if="ehShowDownloadsModal" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm">
+      <div class="bg-zinc-900 border border-zinc-800 rounded-2xl max-w-2xl w-full p-5 shadow-2xl max-h-[85vh] flex flex-col">
+        <div class="flex items-center justify-between pb-3 border-b border-zinc-800 shrink-0">
+          <h3 class="font-bold text-base text-zinc-100 flex items-center gap-2">
+            <span>⬇️</span>
+            <span>{{ t('ehDownloadQueue') }}</span>
+            <span class="text-xs px-2 py-0.5 bg-zinc-800 text-zinc-300 rounded-full">{{ ehDownloads.length }}</span>
+          </h3>
+          <button @click="ehShowDownloadsModal = false" class="text-zinc-400 hover:text-white p-1 rounded-lg">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path>
+            </svg>
+          </button>
+        </div>
+
+        <div class="py-4 space-y-2.5 overflow-y-auto flex-1 pr-1">
+          <div v-if="ehDownloads.length === 0" class="text-center py-12 text-xs text-zinc-500">
+            {{ t('ehNoDownloads') }}
+          </div>
+          <div
+            v-for="task in ehDownloads"
+            :key="task.gid"
+            class="p-3 bg-zinc-800/60 border border-zinc-750 rounded-xl flex items-center gap-3"
+          >
+            <div class="w-12 h-16 bg-zinc-800 rounded-lg overflow-hidden shrink-0 flex items-center justify-center">
+              <img v-if="task.proxied_cover_url" :src="task.proxied_cover_url" class="w-full h-full object-cover">
+              <span v-else class="text-[10px] text-zinc-500">EH</span>
+            </div>
+
+            <div class="flex-1 min-w-0 space-y-1.5">
+              <div class="flex items-center justify-between gap-2">
+                <h4 class="text-xs font-semibold text-zinc-100 truncate" :title="task.title">{{ task.title }}</h4>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-zinc-700/60 text-zinc-300 shrink-0 uppercase">
+                  {{ task.download_format === 'zip' ? 'ZIP' : t('folderTypeBadge') }}
+                </span>
+              </div>
+
+              <div class="w-full h-1.5 bg-zinc-700/50 rounded-full overflow-hidden">
+                <div
+                  class="h-full transition-all duration-300"
+                  :class="task.status === 'completed' ? 'bg-emerald-500' : (task.status === 'error' ? 'bg-red-500' : 'bg-blue-500')"
+                  :style="{ width: (task.total_pages > 0 ? Math.min(100, Math.round((task.downloaded_pages / task.total_pages) * 100)) : 0) + '%' }"
+                ></div>
+              </div>
+
+              <div class="flex items-center justify-between text-[11px] text-zinc-400">
+                <span>
+                  {{ task.status === 'completed' ? t('ehStatusCompleted') : (task.status === 'downloading' ? t('ehStatusDownloading') : (task.status === 'queued' ? t('ehStatusQueued') : (task.status === 'paused' ? t('ehStatusPaused') : t('ehStatusError')))) }}
+                  · {{ task.downloaded_pages }}/{{ task.total_pages || '?' }}P
+                  <span v-if="task.status === 'downloading' && task.speed_bps > 0">· {{ formatFileSize(task.speed_bps) }}/s</span>
+                </span>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                  <button v-if="task.status === 'completed' && task.local_comic_id" @click="handleOpenDownloaded(task)" class="px-2 py-1 bg-emerald-600/20 text-emerald-400 border border-emerald-500/50 rounded-lg font-semibold">
+                    {{ t('ehReadNowBtn') }}
+                  </button>
+                  <button v-if="task.status === 'downloading' || task.status === 'queued'" @click="handlePauseEHDownload(task.gid)" class="px-2 py-1 bg-zinc-700 hover:bg-zinc-600 text-zinc-200 rounded-lg font-semibold">
+                    暂停
+                  </button>
+                  <button v-if="task.status === 'paused'" @click="handleResumeEHDownload(task.gid)" class="px-2 py-1 bg-blue-600 hover:bg-blue-500 text-white rounded-lg font-semibold">
+                    继续
+                  </button>
+                  <button v-if="task.status === 'error'" @click="handleRetryEHDownload(task.gid)" class="px-2 py-1 bg-amber-500/20 text-amber-300 border border-amber-500/50 rounded-lg font-semibold">
+                    重试
+                  </button>
+                  <button @click="handleDeleteEHDownload(task.gid, false)" class="px-2 py-1 bg-red-500/20 text-red-400 border border-red-500/50 rounded-lg font-semibold">
+                    移除
+                  </button>
+                </div>
+              </div>
+
+              <p v-if="task.error" class="text-[11px] text-red-400 truncate" :title="task.error">{{ task.error }}</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-zinc-800 flex justify-end shrink-0">
+          <button @click="ehShowDownloadsModal = false" class="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 rounded-xl text-xs font-semibold">
+            {{ t('btnDone') }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ========================================== -->
     <!-- 8. 网页左下角快捷导航 (BACK, PARENT & HOME) -->
     <!-- ========================================== -->
     <div 
@@ -3144,11 +3628,12 @@
   </div>
 
   <!-- Custom Scripts & Modules -->
-  <script src="/static/js/i18n.js?v=1.3.6"></script>
-  <script src="/static/js/touch.js?v=1.3.6"></script>
-  <script src="/static/js/modules/api.js?v=1.3.6"></script>
-  <script src="/static/js/modules/novelReader.js?v=1.3.6"></script>
-  <script src="/static/js/modules/comicReader.js?v=1.3.6"></script>
-  <script src="/static/js/app.js?v=1.3.6"></script>
+  <script src="/static/js/i18n.js?v=1.4.0"></script>
+  <script src="/static/js/touch.js?v=1.4.0"></script>
+  <script src="/static/js/modules/api.js?v=1.4.0"></script>
+  <script src="/static/js/modules/novelReader.js?v=1.4.0"></script>
+  <script src="/static/js/modules/comicReader.js?v=1.4.0"></script>
+  <script src="/static/js/modules/ehentai.js?v=1.4.0"></script>
+  <script src="/static/js/app.js?v=1.4.0"></script>
 </body>
 </html>
