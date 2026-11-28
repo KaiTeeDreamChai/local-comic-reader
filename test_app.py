@@ -538,4 +538,41 @@ finally:
     if orig_cfg_eh is not None:
         CONFIG_FILE.write_text(orig_cfg_eh, encoding="utf-8")
 
+# 9.4 E-Hentai tag / artist / group / uploader formatting, tagsuggest & combined search
+from backend.ehentai.parser import (
+    build_search_params,
+    format_tag_token,
+    normalize_namespace,
+    parse_tag_suggestions,
+)
+
+assert normalize_namespace("a") == "artist"
+assert normalize_namespace("团队") == "group"
+assert normalize_namespace("上传者") == "uploader"
+assert format_tag_token("female", "big breasts") == 'female:"big breasts$"'
+assert format_tag_token("a", "reimu", excluded=True) == '-artist:"reimu$"'
+assert format_tag_token("uploader", "user one") == 'uploader:"user one"'
+
+combined_params = build_search_params(
+    keyword="uncensored",
+    tags=[
+        {"namespace": "parody", "key": "touhou project", "excluded": False},
+        {"namespace": "artist", "key": "test artist", "excluded": False},
+        {"namespace": "female", "key": "gore", "excluded": True},
+    ],
+)
+assert combined_params["f_search"] == 'parody:"touhou project$" artist:"test artist$" -female:"gore$" uncensored', combined_params
+
+parsed_sugs = parse_tag_suggestions({
+    "tags": {
+        "1": {"ns": "female", "tn": "big breasts"},
+        "2": {"ns": "parody", "tn": "touhou project"},
+    }
+})
+assert len(parsed_sugs) == 2 and parsed_sugs[0]["token"] == 'female:"big breasts$"'
+
+res_bad_tags = client.get("/api/ehentai/search", params={"tags_json": "{not-json"})
+assert res_bad_tags.status_code == 400
+print("✓ E-Hentai tag/artist/group formatting, tagsuggest & combined search verified")
+
 print("\n🎉 ALL TESTS PASSED SUCCESSFULLY!")

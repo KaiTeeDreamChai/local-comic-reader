@@ -227,17 +227,27 @@ const API = {
     return data;
   },
 
-  async searchEHentai({ q = '', excluded_cats = '', next_gid = '', prev_gid = '', min_rating = 0 } = {}) {
+  async searchEHentai({ q = '', excluded_cats = '', next_gid = '', prev_gid = '', min_rating = 0, tags = [] } = {}) {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (excluded_cats) params.set('excluded_cats', excluded_cats);
     if (next_gid) params.set('next_gid', next_gid);
     if (prev_gid) params.set('prev_gid', prev_gid);
     if (min_rating) params.set('min_rating', String(min_rating));
+    if (Array.isArray(tags) && tags.length > 0) params.set('tags_json', JSON.stringify(tags));
     const res = await fetch(`/api/ehentai/search?${params.toString()}`);
     const data = await res.json();
     if (!res.ok) throw new Error(data.detail || '搜索 E-Hentai 失败');
     return data;
+  },
+
+  async suggestEHTags(q, ns = '') {
+    const params = new URLSearchParams();
+    params.set('q', q || '');
+    if (ns) params.set('ns', ns);
+    const res = await fetch(`/api/ehentai/tags/suggest?${params.toString()}`);
+    if (!res.ok) return { suggestions: [] };
+    return await res.json();
   },
 
   async getEHGalleryDetail(gid, token) {

@@ -1,7 +1,7 @@
 # 📈 PROGRESS.md — 项目进度、功能清单与演进路线
 
-> **当前版本**：`v1.4.0`  
-> **当前阶段**：**生产级多端流式阅读私有云（E-Hentai 在线搜漫下载与自动入库）**  
+> **当前版本**：`v1.4.1`  
+> **当前阶段**：**生产级多端流式阅读私有云（E-Hentai 标签/作者/团队组合搜索增强）**  
 > **最后更新时间**：`2026-11-28`
 
 ---
@@ -84,6 +84,7 @@
 ### 7. 🌐 E-Hentai 在线搜索、下载与自动入库（第一/二阶段）
 - [x] **代理配置与连通性测试**：支持 HTTP / SOCKS5 本地代理，一键测试与 E-Hentai 的连通延迟与 IP 状态。
 - [x] **多格式搜索与画廊详情预览**：支持关键词搜索、10 分类位掩码筛选、最低评分过滤、游标翻页以及画廊标签/元数据详情弹窗。
+- [x] **标签/作者/团队组合搜索与详情点选直搜**：支持命名空间筛选（`artist`/`group`/`parody`/`character`/`female`/`male`/`language`/`uploader`/`other`）、`tagsuggest` 实时联想补全、标签芯片排除切换（`-`）及关键词联合检索；画廊详情页标签与上传者支持一键直搜或 `+` 累加组合搜索。
 - [x] **单本点击下载与自动入库书架**：默认保存为散图文件夹（即下即看），也支持下载后自动打包为 `.zip`（方便阅读器导出）；下载完成自动注册/更新至本地 E-Hentai 书架并支持一键直达阅读。
 
 ---
@@ -121,6 +122,21 @@
 ## 五、 变更与演进记录 (Changelog & Audit Log)
 
 > 💡 **记录规范说明**：任何 AI Agent（或协作者）在完成代码调整、架构演进或缺陷修复后，必须在此处追加记录，明确日期、涉及文件、改动缘由与验证情况。
+
+### 📅 2026-11-28 — 新增 E-Hentai 标签/作者/团队组合搜索与详情页点选直搜
+- **负责人**：`Gemini Agent`
+- **变更类型**：`Feature` (E-Hentai 结构化标签搜索、联想补全与详情标签交互)
+- **涉及文件**：
+  - `backend/ehentai/parser.py` (新增命名空间标准化 `normalize_namespace`、搜索语法构造 `format_tag_token`、`build_search_params` 标签+关键词拼接、`parse_tag_suggestions`)
+  - `backend/ehentai/client.py` (新增 `suggest_tags` 接入 E-Hentai `tagsuggest` 接口与 5 分钟 TTL 缓存，`search_galleries` 支持结构化 `tags`)
+  - `backend/routers/ehentai.py` (新增 `GET /api/ehentai/tags/suggest`，更新 `GET /api/ehentai/search` 支持 `tags_json` 参数与校验)
+  - `frontend/js/modules/api.js`、`frontend/js/modules/ehentai.js`、`frontend/js/i18n.js`、`frontend/css/style.css`、`frontend/index.html` (搜索栏命名空间选择与联想下拉、可切换排除 `-` 的标签芯片栏、画廊详情页分体式标签按钮点击直搜 / `+` 组合搜索，以及亮色模式 `<select>` 与标签样式全量适配)
+  - `test_app.py` (补充标签语法格式化、标签+关键词拼接、`tagsuggest` 解析与 `tags_json` 校验单元测试)
+  - `PROGRESS.md` (升级版本至 `v1.4.1` 并记录变更详情)
+- **详细改动说明与设计决策**：
+  1. **精确搜索语法构造**：按 E-Hentai 检索语法将普通标签格式化为 `ns:"key$"`、上传者格式化为 `uploader:"name"`、排除标签加 `-` 前缀，并与自由关键词拼接为 `f_search`。
+  2. **详情页标签双模式交互**：详情页每个标签与上传者拆分为「主体点击立即直搜」和「`+`/`✓` 加入/移出上方组合搜索栏」，方便快速跳转或叠加多个标签与关键词联合筛选。
+- **测试验证结论**：`test_app.py` 全量测试与前端 JS 语法检查 100% 通过。
 
 ### 📅 2026-11-28 — 新增 E-Hentai 关键词搜索、单本下载与自动加入本地书架功能
 - **负责人**：`Gemini Agent`

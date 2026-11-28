@@ -657,16 +657,47 @@ html.light .border-zinc-600 { border-color: #cbd5e1 !important; }
 /* 4. Form Controls & Inputs in Light Mode */
 html.light input[type="text"],
 html.light input[type="password"],
-html.light input[type="search"] {
+html.light input[type="search"],
+html.light select {
   background-color: #ffffff !important;
   border-color: #cbd5e1 !important;
   color: #0f172a !important;
 }
 html.light input[type="text"]:focus,
 html.light input[type="password"]:focus,
-html.light input[type="search"]:focus {
+html.light input[type="search"]:focus,
+html.light select:focus {
   border-color: #3b82f6 !important;
   box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.15) !important;
+}
+
+/* E-Hentai Detail Clickable Tags & Active Chips in Light Mode */
+html.light .eh-tag-pill {
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+  color: #1e293b !important;
+}
+html.light .eh-tag-pill:hover {
+  border-color: #93c5fd !important;
+  background-color: #eff6ff !important;
+}
+html.light .eh-tag-pill.is-selected {
+  background-color: #eff6ff !important;
+  border-color: #3b82f6 !important;
+  color: #1d4ed8 !important;
+}
+html.light .eh-tag-pill-add {
+  border-left-color: #e2e8f0 !important;
+  color: #64748b !important;
+}
+html.light .eh-tag-pill-add:hover {
+  background-color: #dbeafe !important;
+  color: #1d4ed8 !important;
+}
+html.light .eh-tag-pill.is-selected .eh-tag-pill-add {
+  background-color: #2563eb !important;
+  border-left-color: #2563eb !important;
+  color: #ffffff !important;
 }
 
 /* 5. Modals & Internal Cards in Light Mode */

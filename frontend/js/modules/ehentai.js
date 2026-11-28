@@ -13,6 +13,27 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
   const ehHasSearched = ref(false);
   const ehExcludedCats = ref(new Set());
   const ehMinRating = ref(0);
+  const ehSelectedTags = ref([]); // [{ namespace, key, excluded }]
+  const ehSearchNamespace = ref('');
+  const ehTagSuggestions = ref([]);
+  const ehSuggestLoading = ref(false);
+  const ehShowSuggestions = ref(false);
+
+  const ehNamespaceOptions = [
+    { value: '', labelKey: 'ehNsAll' },
+    { value: 'artist', labelKey: 'ehNsArtist' },
+    { value: 'group', labelKey: 'ehNsGroup' },
+    { value: 'parody', labelKey: 'ehNsParody' },
+    { value: 'character', labelKey: 'ehNsCharacter' },
+    { value: 'female', labelKey: 'ehNsFemale' },
+    { value: 'male', labelKey: 'ehNsMale' },
+    { value: 'language', labelKey: 'ehNsLanguage' },
+    { value: 'uploader', labelKey: 'ehNsUploader' },
+    { value: 'other', labelKey: 'ehNsOther' }
+  ];
+
+  let suggestTimer = null;
+  let blurSuggestTimer = null;
 
   const ehSelectedGallery = ref(null);
   const ehDetailLoading = ref(false);
@@ -203,6 +224,7 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
     ehSearching.value = true;
     ehError.value = '';
     ehHasSearched.value = true;
+    ehShowSuggestions.value = false;
     try {
       const excluded = Array.from(ehExcludedCats.value).join(',');
       const res = await window.API.searchEHentai({
@@ -210,7 +232,8 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
         excluded_cats: excluded,
         next_gid: opts.nextGid || '',
         prev_gid: opts.prevGid || '',
-        min_rating: ehMinRating.value || 0
+        min_rating: ehMinRating.value || 0,
+        tags: ehSelectedTags.value
       });
       ehResults.value = res.galleries || [];
       ehNextGid.value = res.next_gid || null;
@@ -221,6 +244,126 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
     } finally {
       ehSearching.value = false;
     }
+  };
+
+  const onEHQueryInput = () => {
+    if (suggestTimer) clearTimeout(suggestTimer);
+    const q = ehQuery.value.trim();
+    const minLen = ehSearchNamespace.value ? 1 : 2;
+    if (q.length < minLen) {
+      ehTagSuggestions.value = [];
+      ehShowSuggestions.value = false;
+      ehSuggestLoading.value = false;
+      return;
+    }
+
+    ehShowSuggestions.value = true;
+    ehSuggestLoading.value = true;
+    suggestTimer = setTimeout(async () => {
+      try {
+        const res = await window.API.suggestEHTags(q, ehSearchNamespace.value);
+        if (ehQuery.value.trim() === q) {
+          ehTagSuggestions.value = (res && res.suggestions) || [];
+        }
+      } catch (e) {
+        ehTagSuggestions.value = [];
+      } finally {
+        ehSuggestLoading.value = false;
+      }
+    }, 280);
+  };
+
+  const hideEHSuggestionsDelayed = () => {
+    if (blurSuggestTimer) clearTimeout(blurSuggestTimer);
+    blurSuggestTimer = setTimeout(() => {
+      ehShowSuggestions.value = false;
+    }, 180);
+  };
+
+  const isEHTagSelected = (namespace, key) => {
+    const ns = (namespace || '').toLowerCase();
+    const k = (key || '').toLowerCase();
+    return ehSelectedTags.value.some(t => (t.namespace || '').toLowerCase() === ns && (t.key || '').toLowerCase() === k);
+  };
+
+  const addEHTag = (namespace, key, { searchNow = false, replace = false, closeDetail = false } = {}) => {
+    const cleanKey = (key || '').trim();
+    if (!cleanKey) return;
+    const cleanNs = (namespace || '').trim().toLowerCase();
+
+    if (replace) {
+      ehSelectedTags.value = [{ namespace: cleanNs, key: cleanKey, excluded: false }];
+      ehQuery.value = '';
+    } else if (!isEHTagSelected(cleanNs, cleanKey)) {
+      ehSelectedTags.value = [...ehSelectedTags.value, { namespace: cleanNs, key: cleanKey, excluded: false }];
+    }
+
+    ehShowSuggestions.value = false;
+    if (closeDetail) {
+      ehShowDetailModal.value = false;
+    }
+    if (searchNow) {
+      searchEHentai();
+    }
+  };
+
+  const searchByEHTag = (namespace, key) => {
+    addEHTag(namespace, key, { searchNow: true, replace: true, closeDetail: true });
+  };
+
+  const toggleAppendEHTag = (namespace, key) => {
+    const cleanKey = (key || '').trim();
+    if (!cleanKey) return;
+    const cleanNs = (namespace || '').trim().toLowerCase();
+    const idx = ehSelectedTags.value.findIndex(
+      t => (t.namespace || '').toLowerCase() === cleanNs && (t.key || '').toLowerCase() === cleanKey
+    );
+    if (idx >= 0) {
+      ehSelectedTags.value = ehSelectedTags.value.filter((_, i) => i !== idx);
+    } else {
+      ehSelectedTags.value = [...ehSelectedTags.value, { namespace: cleanNs, key: cleanKey, excluded: false }];
+    }
+  };
+
+  const toggleEHTagExcluded = (index) => {
+    const target = ehSelectedTags.value[index];
+    if (!target) return;
+    const next = [...ehSelectedTags.value];
+    next[index] = { ...target, excluded: !target.excluded };
+    ehSelectedTags.value = next;
+  };
+
+  const removeEHTag = (index) => {
+    ehSelectedTags.value = ehSelectedTags.value.filter((_, i) => i !== index);
+  };
+
+  const clearEHTags = () => {
+    ehSelectedTags.value = [];
+  };
+
+  const handleEHAddCurrentAsTag = ({ searchNow = false } = {}) => {
+    const q = ehQuery.value.trim();
+    if (!q || !ehSearchNamespace.value) return;
+    addEHTag(ehSearchNamespace.value, q, { searchNow });
+    ehQuery.value = '';
+    ehTagSuggestions.value = [];
+  };
+
+  const handleEHSearchSubmit = () => {
+    if (ehSearchNamespace.value && ehQuery.value.trim()) {
+      handleEHAddCurrentAsTag({ searchNow: true });
+      return;
+    }
+    searchEHentai();
+  };
+
+  const selectEHSuggestion = (sug) => {
+    if (blurSuggestTimer) clearTimeout(blurSuggestTimer);
+    if (!sug || !sug.key) return;
+    addEHTag(sug.namespace || '', sug.key, { searchNow: true });
+    ehQuery.value = '';
+    ehTagSuggestions.value = [];
+    ehShowSuggestions.value = false;
   };
 
   const openEHGalleryDetail = async (gallery) => {
@@ -326,6 +469,24 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
     ehExcludedCats,
     ehMinRating,
     ehCategoryList,
+    ehSelectedTags,
+    ehSearchNamespace,
+    ehNamespaceOptions,
+    ehTagSuggestions,
+    ehSuggestLoading,
+    ehShowSuggestions,
+    onEHQueryInput,
+    hideEHSuggestionsDelayed,
+    isEHTagSelected,
+    addEHTag,
+    searchByEHTag,
+    toggleAppendEHTag,
+    toggleEHTagExcluded,
+    removeEHTag,
+    clearEHTags,
+    handleEHAddCurrentAsTag,
+    handleEHSearchSubmit,
+    selectEHSuggestion,
     ehSelectedGallery,
     ehDetailLoading,
     ehShowDetailModal,

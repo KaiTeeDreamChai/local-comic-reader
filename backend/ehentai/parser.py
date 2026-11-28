@@ -4,6 +4,49 @@ from bs4 import BeautifulSoup, Tag
 
 
 EH_BASE_URL = "https://e-hentai.org"
+EH_API_URL = "https://api.e-hentai.org/api.php"
+
+EH_NAMESPACE_ALIASES: Dict[str, str] = {
+    "artist": "artist",
+    "a": "artist",
+    "作者": "artist",
+    "画师": "artist",
+    "group": "group",
+    "g": "group",
+    "团队": "group",
+    "社团": "group",
+    "parody": "parody",
+    "p": "parody",
+    "原作": "parody",
+    "character": "character",
+    "c": "character",
+    "角色": "character",
+    "female": "female",
+    "f": "female",
+    "女性": "female",
+    "male": "male",
+    "m": "male",
+    "男性": "male",
+    "language": "language",
+    "l": "language",
+    "语言": "language",
+    "mixed": "mixed",
+    "x": "mixed",
+    "混合": "mixed",
+    "cosplayer": "cosplayer",
+    "cos": "cosplayer",
+    "other": "other",
+    "o": "other",
+    "其他": "other",
+    "reclass": "reclass",
+    "r": "reclass",
+    "location": "location",
+    "loc": "location",
+    "temp": "temp",
+    "uploader": "uploader",
+    "u": "uploader",
+    "上传者": "uploader",
+}
 
 EH_CATEGORIES: Dict[str, int] = {
     "misc": 1,
@@ -76,17 +119,55 @@ def parse_gallery_url(url: str) -> Optional[Tuple[int, str]]:
     return int(m.group(1)), m.group(2)
 
 
+def normalize_namespace(ns: str) -> str:
+    clean = (ns or "").strip().lower()
+    if not clean:
+        return ""
+    return EH_NAMESPACE_ALIASES.get(clean, clean)
+
+
+def format_tag_token(namespace: str, key: str, excluded: bool = False) -> str:
+    ns = normalize_namespace(namespace)
+    clean_key = (key or "").replace('"', "").strip()
+    if not clean_key:
+        return ""
+    prefix = "-" if excluded else ""
+    if ns == "uploader":
+        return f'{prefix}uploader:"{clean_key}"'
+    if ns in ("", "temp"):
+        if " " in clean_key:
+            return f'{prefix}"{clean_key}$"'
+        return f"{prefix}{clean_key}$"
+    return f'{prefix}{ns}:"{clean_key}$"'
+
+
 def build_search_params(
     keyword: str = "",
     excluded_categories: Optional[List[str]] = None,
     next_gid: Optional[str] = None,
     prev_gid: Optional[str] = None,
     min_rating: int = 0,
+    tags: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     params: Dict[str, Any] = {}
+    search_parts: List[str] = []
+    for t in tags or []:
+        if not isinstance(t, dict):
+            continue
+        token = format_tag_token(
+            str(t.get("namespace") or ""),
+            str(t.get("key") or ""),
+            bool(t.get("excluded", False)),
+        )
+        if token:
+            search_parts.append(token)
+
     kw = (keyword or "").strip()
     if kw:
-        params["f_search"] = kw
+        search_parts.append(kw)
+
+    if search_parts:
+        params["f_search"] = " ".join(search_parts)
 
     f_cats = 0
     for cat in excluded_categories or []:
@@ -103,6 +184,35 @@ def build_search_params(
         params["prev"] = str(prev_gid)
 
     return params
+
+
+def parse_tag_suggestions(data: Any) -> List[Dict[str, str]]:
+    """Parse E-Hentai tagsuggest API JSON response."""
+    if not isinstance(data, dict):
+        return []
+    raw_tags = data.get("tags")
+    if not isinstance(raw_tags, dict):
+        return []
+
+    seen = set()
+    results: List[Dict[str, str]] = []
+    for item in raw_tags.values():
+        if not isinstance(item, dict):
+            continue
+        ns = normalize_namespace(str(item.get("ns") or ""))
+        key = str(item.get("tn") or "").strip()
+        if not key:
+            continue
+        pair = (ns, key)
+        if pair in seen:
+            continue
+        seen.add(pair)
+        results.append({
+            "namespace": ns,
+            "key": key,
+            "token": format_tag_token(ns, key),
+        })
+    return results
 
 
 def match_image_error(text: str) -> Optional[Tuple[str, str]]:

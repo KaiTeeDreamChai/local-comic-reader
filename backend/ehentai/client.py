@@ -10,12 +10,16 @@ import httpx
 
 from ..config import CONFIG_DIR, get_ehentai_config
 from .parser import (
+    EH_API_URL,
     EH_BASE_URL,
     EHSiteError,
     build_search_params,
+    format_tag_token,
+    normalize_namespace,
     parse_detail_page,
     parse_gallery_list,
     parse_image_page,
+    parse_tag_suggestions,
 )
 
 ALLOWED_IMAGE_HOST_SUFFIXES = ("ehgt.org", "e-hentai.org", "hath.network")
@@ -90,6 +94,7 @@ class EHClient:
     def __init__(self):
         self._rate_lock = asyncio.Lock()
         self._last_request_ts = 0.0
+        self._suggest_cache: Dict[str, Tuple[float, Any]] = {}
 
     def _build_async_client(self, timeout_override: Optional[float] = None) -> httpx.AsyncClient:
         cfg = get_ehentai_config()
@@ -150,6 +155,7 @@ class EHClient:
         next_gid: Optional[str] = None,
         prev_gid: Optional[str] = None,
         min_rating: int = 0,
+        tags: Optional[List[Dict[str, Any]]] = None,
     ) -> Dict[str, Any]:
         params = build_search_params(
             keyword=keyword,
@@ -157,9 +163,48 @@ class EHClient:
             next_gid=next_gid,
             prev_gid=prev_gid,
             min_rating=min_rating,
+            tags=tags,
         )
         html = await self._get_text(f"{EH_BASE_URL}/", params=params)
         return parse_gallery_list(html)
+
+    async def suggest_tags(self, text: str, namespace: str = "") -> list:
+        clean_text = (text or "").strip()
+        if not clean_text:
+            return []
+
+        norm_ns = normalize_namespace(namespace)
+        if norm_ns == "uploader":
+            return [{
+                "namespace": "uploader",
+                "key": clean_text,
+                "token": format_tag_token("uploader", clean_text),
+            }]
+
+        query_text = f"{norm_ns}:{clean_text}" if (norm_ns and ":" not in clean_text) else clean_text
+        cache_key = f"{norm_ns}|{query_text.lower()}"
+        now = time.monotonic()
+        cached = self._suggest_cache.get(cache_key)
+        if cached and (now - cached[0]) < 300.0:
+            return list(cached[1])
+
+        await self._throttle()
+        async with self._build_async_client(timeout_override=12.0) as client:
+            resp = await client.post(
+                EH_API_URL,
+                json={"method": "tagsuggest", "text": query_text},
+            )
+            resp.raise_for_status()
+            suggestions = parse_tag_suggestions(resp.json())
+
+        if norm_ns and norm_ns != "temp":
+            suggestions = [s for s in suggestions if s.get("namespace") == norm_ns]
+
+        if len(self._suggest_cache) >= 200:
+            oldest_key = next(iter(self._suggest_cache))
+            self._suggest_cache.pop(oldest_key, None)
+        self._suggest_cache[cache_key] = (now, suggestions)
+        return list(suggestions)
 
     async def fetch_detail_page(self, gid: int, token: str, page: int = 0) -> Dict[str, Any]:
         gallery_url = f"{EH_BASE_URL}/g/{gid}/{token}/"

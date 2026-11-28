@@ -1,3 +1,4 @@
+import json
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
 
@@ -64,6 +65,17 @@ async def test_proxy_endpoint():
         raise HTTPException(status_code=502, detail=f"连接 E-Hentai 失败: {str(e)}")
 
 
+@router.get("/tags/suggest")
+async def suggest_tags_endpoint(q: str = Query(""), ns: str = Query("")):
+    if not q.strip():
+        return {"suggestions": []}
+    try:
+        suggestions = await eh_client.suggest_tags(q, namespace=ns)
+        return {"suggestions": suggestions}
+    except Exception as e:
+        return {"suggestions": [], "error": str(e)}
+
+
 @router.get("/search")
 async def search_ehentai(
     q: str = Query(""),
@@ -71,8 +83,19 @@ async def search_ehentai(
     next_gid: Optional[str] = Query(None),
     prev_gid: Optional[str] = Query(None),
     min_rating: int = Query(0),
+    tags_json: str = Query(""),
 ):
     excluded = [c.strip() for c in excluded_cats.split(",") if c.strip()] if excluded_cats else []
+    parsed_tags: Optional[List[Dict[str, Any]]] = None
+    if tags_json.strip():
+        try:
+            raw_tags = json.loads(tags_json)
+            if not isinstance(raw_tags, list):
+                raise ValueError("tags_json 必须是数组")
+            parsed_tags = [t for t in raw_tags if isinstance(t, dict) and t.get("key")]
+        except Exception as e:
+            raise HTTPException(status_code=400, detail=f"无效的标签参数: {str(e)}")
+
     try:
         res = await eh_client.search_galleries(
             keyword=q,
@@ -80,6 +103,7 @@ async def search_ehentai(
             next_gid=next_gid,
             prev_gid=prev_gid,
             min_rating=min_rating,
+            tags=parsed_tags,
         )
     except EHSiteError as e:
         raise HTTPException(status_code=502, detail=e.message)

@@ -265,7 +265,24 @@ const i18n = {
     ehStatusDownloading: '下载中',
     ehStatusPaused: '已暂停',
     ehStatusCompleted: '已入书架',
-    ehStatusError: '出错'
+    ehStatusError: '出错',
+    ehNsAll: '全部 / 关键词',
+    ehNsArtist: '作者 (artist)',
+    ehNsGroup: '团队 (group)',
+    ehNsParody: '原作 (parody)',
+    ehNsCharacter: '角色 (character)',
+    ehNsFemale: '女性 (female)',
+    ehNsMale: '男性 (male)',
+    ehNsLanguage: '语言 (language)',
+    ehNsUploader: '上传者 (uploader)',
+    ehNsOther: '其他 (other)',
+    ehAddTagBtn: '添加标签',
+    ehClearTagsBtn: '清空标签',
+    ehTagsBarHint: '点击标签切换排除 (-)，可配合关键词组合搜索',
+    ehSuggestLoading: '正在联想标签...',
+    ehClickTagSearch: '点击立即按此标签搜索',
+    ehAppendTagTitle: '加入/移出上方组合搜索标签栏',
+    ehSearchSelectedTagsBtn: '用已选标签搜索 ({count})'
   },
 
   en: {
@@ -519,7 +536,24 @@ const i18n = {
     ehStatusDownloading: 'Downloading',
     ehStatusPaused: 'Paused',
     ehStatusCompleted: 'In Shelf',
-    ehStatusError: 'Error'
+    ehStatusError: 'Error',
+    ehNsAll: 'All / Keyword',
+    ehNsArtist: 'Artist',
+    ehNsGroup: 'Group',
+    ehNsParody: 'Parody',
+    ehNsCharacter: 'Character',
+    ehNsFemale: 'Female',
+    ehNsMale: 'Male',
+    ehNsLanguage: 'Language',
+    ehNsUploader: 'Uploader',
+    ehNsOther: 'Other',
+    ehAddTagBtn: 'Add Tag',
+    ehClearTagsBtn: 'Clear Tags',
+    ehTagsBarHint: 'Click a tag chip to toggle exclude (-), combine with keywords',
+    ehSuggestLoading: 'Loading tag suggestions...',
+    ehClickTagSearch: 'Click to search this tag immediately',
+    ehAppendTagTitle: 'Add/remove in search bar for combined search',
+    ehSearchSelectedTagsBtn: 'Search Selected Tags ({count})'
   }
 };
 

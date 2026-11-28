@@ -53,7 +53,7 @@
   <script src="/static/vendor/vue.global.prod.js"></script>
 
   <!-- Custom Touch and Animation CSS -->
-  <link rel="stylesheet" href="/static/css/style.css?v=1.4.0">
+  <link rel="stylesheet" href="/static/css/style.css?v=1.4.1">
 </head>
 <body class="bg-zinc-950 text-zinc-100 h-full flex flex-col overflow-hidden font-sans antialiased select-none">
   <div id="app" class="h-full flex flex-col" v-cloak>
@@ -1137,35 +1137,124 @@
             </div>
 
             <!-- Search Input Row -->
-            <div class="flex gap-2">
-              <div class="relative flex-1">
-                <input
-                  v-model="ehQuery"
-                  @keyup.enter="searchEHentai()"
-                  type="text"
-                  :placeholder="t('ehSearchPlaceholder')"
-                  class="w-full bg-zinc-800/90 border border-zinc-700 text-zinc-200 text-sm rounded-xl pl-9 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            <div class="flex flex-col sm:flex-row gap-2">
+              <div class="flex gap-2 flex-1 relative">
+                <select
+                  v-model="ehSearchNamespace"
+                  @change="ehQuery.trim() && onEHQueryInput()"
+                  class="bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 shrink-0 max-w-[130px] sm:max-w-[155px]"
                 >
-                <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
-                </svg>
+                  <option v-for="opt in ehNamespaceOptions" :key="opt.value" :value="opt.value">
+                    {{ t(opt.labelKey) }}
+                  </option>
+                </select>
+
+                <div class="relative flex-1">
+                  <input
+                    v-model="ehQuery"
+                    @input="onEHQueryInput"
+                    @focus="ehTagSuggestions.length > 0 && (ehShowSuggestions = true)"
+                    @blur="hideEHSuggestionsDelayed"
+                    @keyup.enter="handleEHSearchSubmit()"
+                    type="text"
+                    :placeholder="t('ehSearchPlaceholder')"
+                    class="w-full bg-zinc-800/90 border border-zinc-700 text-zinc-200 text-sm rounded-xl pl-9 pr-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  >
+                  <svg class="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-zinc-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                  </svg>
+
+                  <!-- Tag Autocomplete Popover -->
+                  <div
+                    v-if="ehShowSuggestions && (ehTagSuggestions.length > 0 || ehSuggestLoading)"
+                    @mousedown.prevent
+                    class="absolute left-0 right-0 top-full mt-1.5 bg-zinc-900 border border-zinc-700 rounded-xl shadow-2xl max-h-64 overflow-y-auto z-40 p-1.5 space-y-0.5"
+                  >
+                    <div v-if="ehSuggestLoading && ehTagSuggestions.length === 0" class="px-3 py-2 text-xs text-zinc-400">
+                      {{ t('ehSuggestLoading') }}
+                    </div>
+                    <button
+                      v-for="sug in ehTagSuggestions"
+                      :key="sug.namespace + ':' + sug.key"
+                      type="button"
+                      @click="selectEHSuggestion(sug)"
+                      class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg text-left text-xs text-zinc-200 hover:bg-blue-600/20 hover:text-blue-300 transition-colors"
+                    >
+                      <span class="flex items-center gap-2 min-w-0">
+                        <span class="px-1.5 py-0.5 rounded bg-zinc-800 border border-zinc-700 text-[10px] font-mono text-zinc-400 shrink-0">{{ sug.namespace || 'tag' }}</span>
+                        <span class="truncate font-medium">{{ sug.key }}</span>
+                      </span>
+                      <span class="text-[10px] text-zinc-500 font-mono shrink-0">+ {{ t('ehAddTagBtn') }}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <button
+                  v-if="ehSearchNamespace && ehQuery.trim()"
+                  type="button"
+                  @click="handleEHAddCurrentAsTag({ searchNow: false })"
+                  :title="t('ehAddTagBtn')"
+                  class="px-3 py-2 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-400 border border-indigo-500/50 rounded-xl text-xs font-bold transition-all shrink-0"
+                >
+                  + {{ t('ehAddTagBtn') }}
+                </button>
               </div>
-              <select
-                v-model.number="ehMinRating"
-                class="bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 shrink-0"
+
+              <div class="flex gap-2 shrink-0">
+                <select
+                  v-model.number="ehMinRating"
+                  class="bg-zinc-800 border border-zinc-700 text-zinc-200 text-xs rounded-xl px-2.5 py-2 focus:outline-none focus:ring-2 focus:ring-blue-500 shrink-0"
+                >
+                  <option :value="0">{{ t('ehRatingAll') }}</option>
+                  <option :value="2">2★+</option>
+                  <option :value="3">3★+</option>
+                  <option :value="4">4★+</option>
+                </select>
+                <button
+                  @click="handleEHSearchSubmit()"
+                  :disabled="ehSearching"
+                  class="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md transition-all shrink-0"
+                >
+                  {{ ehSearching ? t('ehSearching') : t('ehSearchBtn') }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Active Selected Tag Chips Bar -->
+            <div v-if="ehSelectedTags.length > 0" class="flex flex-wrap items-center gap-1.5 pt-1">
+              <div
+                v-for="(tagItem, idx) in ehSelectedTags"
+                :key="(tagItem.namespace || '') + ':' + tagItem.key"
+                :class="tagItem.excluded ? 'bg-red-500/20 text-red-400 border-red-500/50' : 'bg-indigo-500/20 text-indigo-300 border-indigo-500/50'"
+                class="inline-flex items-center rounded-lg border text-xs font-medium overflow-hidden transition-all"
               >
-                <option :value="0">{{ t('ehRatingAll') }}</option>
-                <option :value="2">2★+</option>
-                <option :value="3">3★+</option>
-                <option :value="4">4★+</option>
-              </select>
+                <button
+                  type="button"
+                  @click="toggleEHTagExcluded(idx)"
+                  :title="t('ehTagsBarHint')"
+                  class="px-2.5 py-1 flex items-center gap-1 hover:opacity-80"
+                >
+                  <span v-if="tagItem.excluded" class="font-bold">-</span>
+                  <span v-if="tagItem.namespace" class="opacity-75 font-mono text-[11px]">{{ tagItem.namespace }}:</span>
+                  <span class="font-semibold">{{ tagItem.key }}</span>
+                </button>
+                <button
+                  type="button"
+                  @click="removeEHTag(idx)"
+                  class="px-1.5 py-1 border-l border-current/20 hover:bg-black/15 text-[11px] font-bold"
+                >
+                  ×
+                </button>
+              </div>
+
               <button
-                @click="searchEHentai()"
-                :disabled="ehSearching"
-                class="px-4 py-2 bg-blue-600 hover:bg-blue-500 disabled:opacity-50 text-white rounded-xl text-xs sm:text-sm font-semibold shadow-md transition-all shrink-0"
+                type="button"
+                @click="clearEHTags(); searchEHentai();"
+                class="px-2 py-1 text-[11px] text-zinc-400 hover:text-zinc-200 underline"
               >
-                {{ ehSearching ? t('ehSearching') : t('ehSearchBtn') }}
+                {{ t('ehClearTagsBtn') }}
               </button>
+              <span class="text-[11px] text-zinc-500 hidden md:inline">{{ t('ehTagsBarHint') }}</span>
             </div>
 
             <!-- Category Pills -->
@@ -3448,25 +3537,74 @@
                 <span class="px-2 py-0.5 rounded-lg bg-amber-500/20 text-amber-300 border border-amber-500/40">★ {{ ehSelectedGallery.rating ? ehSelectedGallery.rating.toFixed(2) : '-' }}</span>
               </div>
               <div class="text-zinc-400 space-y-1 pt-1">
-                <div v-if="ehSelectedGallery.uploader">Uploader: <span class="text-zinc-200">{{ ehSelectedGallery.uploader }}</span></div>
+                <div v-if="ehSelectedGallery.uploader" class="flex items-center gap-1.5 flex-wrap">
+                  <span>Uploader:</span>
+                  <span class="eh-tag-pill inline-flex items-center rounded-md border border-zinc-700 bg-zinc-800 text-zinc-200 overflow-hidden" :class="{ 'is-selected border-blue-500/70 bg-blue-600/20 text-blue-300': isEHTagSelected('uploader', ehSelectedGallery.uploader) }">
+                    <button
+                      type="button"
+                      @click="searchByEHTag('uploader', ehSelectedGallery.uploader)"
+                      :title="t('ehClickTagSearch')"
+                      class="px-2 py-0.5 hover:text-blue-400 transition-colors"
+                    >
+                      {{ ehSelectedGallery.uploader }}
+                    </button>
+                    <button
+                      type="button"
+                      @click.stop="toggleAppendEHTag('uploader', ehSelectedGallery.uploader)"
+                      :title="t('ehAppendTagTitle')"
+                      class="eh-tag-pill-add px-1.5 py-0.5 border-l border-zinc-700 text-[11px] font-bold text-zinc-400 hover:bg-blue-600/30 hover:text-blue-300 transition-colors"
+                    >
+                      {{ isEHTagSelected('uploader', ehSelectedGallery.uploader) ? '✓' : '+' }}
+                    </button>
+                  </span>
+                </div>
                 <div v-if="ehSelectedGallery.language">Language: <span class="text-zinc-200">{{ ehSelectedGallery.language }}</span></div>
                 <div v-if="ehSelectedGallery.publish_time">Posted: <span class="text-zinc-200">{{ ehSelectedGallery.publish_time }}</span></div>
               </div>
             </div>
           </div>
 
-          <!-- Tags -->
-          <div v-if="ehSelectedGallery.tags && !Array.isArray(ehSelectedGallery.tags)" class="space-y-1.5 pt-2 border-t border-zinc-800">
+          <!-- Tags (Clickable for Immediate Search or Combined Search) -->
+          <div v-if="ehSelectedGallery.tags && !Array.isArray(ehSelectedGallery.tags)" class="space-y-2 pt-2 border-t border-zinc-800">
             <div v-for="(tagList, ns) in ehSelectedGallery.tags" :key="ns" class="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span class="text-zinc-400 font-semibold min-w-[68px]">{{ ns }}:</span>
-              <span v-for="tag in tagList" :key="tag" class="px-2 py-0.5 bg-zinc-800 border border-zinc-700 text-zinc-200 rounded-md">{{ tag }}</span>
+              <span class="text-zinc-400 font-semibold min-w-[74px]">{{ ns }}:</span>
+              <span
+                v-for="tag in tagList"
+                :key="tag"
+                class="eh-tag-pill inline-flex items-center rounded-md border border-zinc-700 bg-zinc-800 text-zinc-200 overflow-hidden transition-all"
+                :class="{ 'is-selected border-blue-500/70 bg-blue-600/20 text-blue-300': isEHTagSelected(ns, tag) }"
+              >
+                <button
+                  type="button"
+                  @click="searchByEHTag(ns, tag)"
+                  :title="t('ehClickTagSearch')"
+                  class="px-2.5 py-1 hover:text-blue-400 transition-colors font-medium"
+                >
+                  {{ tag }}
+                </button>
+                <button
+                  type="button"
+                  @click.stop="toggleAppendEHTag(ns, tag)"
+                  :title="t('ehAppendTagTitle')"
+                  class="eh-tag-pill-add px-1.5 py-1 border-l border-zinc-700 text-[11px] font-bold text-zinc-400 hover:bg-blue-600/30 hover:text-blue-300 transition-colors"
+                >
+                  {{ isEHTagSelected(ns, tag) ? '✓' : '+' }}
+                </button>
+              </span>
             </div>
           </div>
 
           <div v-if="ehDetailLoading" class="text-center py-6 text-xs text-zinc-400">正在加载画廊详情与预览...</div>
         </div>
 
-        <div class="pt-3 border-t border-zinc-800 flex items-center justify-end gap-2 shrink-0">
+        <div class="pt-3 border-t border-zinc-800 flex items-center justify-end gap-2 flex-wrap shrink-0">
+          <button
+            v-if="ehSelectedTags.length > 0"
+            @click="ehShowDetailModal = false; searchEHentai();"
+            class="mr-auto px-3.5 py-2 bg-indigo-600/20 hover:bg-indigo-600/30 text-indigo-400 border border-indigo-500/50 rounded-xl text-xs font-bold transition-colors"
+          >
+            🔍 {{ t('ehSearchSelectedTagsBtn', { count: ehSelectedTags.length }) }}
+          </button>
           <button @click="ehShowDetailModal = false" class="px-4 py-2 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-xl text-xs font-semibold">
             {{ t('btnDone') }}
           </button>
@@ -3628,12 +3766,12 @@
   </div>
 
   <!-- Custom Scripts & Modules -->
-  <script src="/static/js/i18n.js?v=1.4.0"></script>
-  <script src="/static/js/touch.js?v=1.4.0"></script>
-  <script src="/static/js/modules/api.js?v=1.4.0"></script>
-  <script src="/static/js/modules/novelReader.js?v=1.4.0"></script>
-  <script src="/static/js/modules/comicReader.js?v=1.4.0"></script>
-  <script src="/static/js/modules/ehentai.js?v=1.4.0"></script>
-  <script src="/static/js/app.js?v=1.4.0"></script>
+  <script src="/static/js/i18n.js?v=1.4.1"></script>
+  <script src="/static/js/touch.js?v=1.4.1"></script>
+  <script src="/static/js/modules/api.js?v=1.4.1"></script>
+  <script src="/static/js/modules/novelReader.js?v=1.4.1"></script>
+  <script src="/static/js/modules/comicReader.js?v=1.4.1"></script>
+  <script src="/static/js/modules/ehentai.js?v=1.4.1"></script>
+  <script src="/static/js/app.js?v=1.4.1"></script>
 </body>
 </html>
