@@ -688,7 +688,7 @@ try:
                 "keyfile": str(key_file),
                 "https_port": 7891,
                 "http_enabled": True,
-                "http_port": 7890,
+                "http_port": 7892,
                 "http_lan_only": True,
             },
         )
@@ -700,7 +700,7 @@ try:
         # 10.3 resolve_runtime_server_plan behavior
         plan_dual = resolve_runtime_server_plan(get_ssl_config())
         assert plan_dual["ssl_active"] is True and plan_dual["https_port"] == 7891
-        assert plan_dual["http_active"] is True and plan_dual["http_port"] == 7890 and plan_dual["http_lan_only"] is True
+        assert plan_dual["http_active"] is True and plan_dual["http_port"] == 7892 and plan_dual["http_lan_only"] is True
 
         plan_fallback = resolve_runtime_server_plan({"enabled": True, "certfile": "/no/such/file.pem", "keyfile": str(key_file)})
         assert plan_fallback["ssl_active"] is False and plan_fallback["http_active"] is True and plan_fallback["warning"]
@@ -711,15 +711,15 @@ try:
             os.environ["LCR_HTTPS_ACTIVE"] = "1"
             os.environ["LCR_HTTPS_PORT"] = "7891"
             os.environ["LCR_HTTP_ACTIVE"] = "1"
-            os.environ["LCR_HTTP_PORT"] = "7890"
+            os.environ["LCR_HTTP_PORT"] = "7892"
             cfg_obj = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
             cfg_obj["settings"]["custom_domain"] = "demo.example.net"
             CONFIG_FILE.write_text(json.dumps(cfg_obj, ensure_ascii=False, indent=2), encoding="utf-8")
 
             info_res = client.get("/api/info").json()
-            assert info_res["https_enabled"] is True and info_res["https_port"] == 7891 and info_res["http_port"] == 7890
+            assert info_res["https_enabled"] is True and info_res["https_port"] == 7891 and info_res["http_port"] == 7892
             assert "https://demo.example.net:7891" in info_res["custom_domain_urls"], info_res
-            assert all(u.startswith("http://") and u.endswith(":7890") for u in info_res["lan_urls"]), info_res
+            assert all(u.startswith("http://") and u.endswith(":7892") for u in info_res["lan_urls"]), info_res
             assert all(u.startswith("https://") and u.endswith(":7891") for u in info_res["ipv6_urls"]), info_res
         finally:
             for k, v in old_env.items():

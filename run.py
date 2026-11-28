@@ -174,7 +174,7 @@ def resolve_runtime_server_plan(ssl_cfg: Dict[str, Any]) -> Dict[str, Any]:
     key_raw = str(ssl_cfg.get("keyfile") or "").strip()
     https_port_req = int(ssl_cfg.get("https_port") or DEFAULT_PORT)
     http_enabled_req = bool(ssl_cfg.get("http_enabled", True))
-    http_port_req = int(ssl_cfg.get("http_port") or 7890)
+    http_port_req = int(ssl_cfg.get("http_port") or 7892)
     http_lan_only_req = bool(ssl_cfg.get("http_lan_only", True))
 
     if ssl_enabled:
@@ -185,7 +185,7 @@ def resolve_runtime_server_plan(ssl_cfg: Dict[str, Any]) -> Dict[str, Any]:
         if cert_ok and key_ok:
             http_port = http_port_req
             if http_enabled_req and http_port == https_port_req:
-                http_port = https_port_req - 1 if https_port_req > 1 else https_port_req + 1
+                http_port = https_port_req + 1 if https_port_req < 65535 else https_port_req - 1
             return {
                 "ssl_active": True,
                 "certfile": str(cert_path),
@@ -303,7 +303,7 @@ def start_server():
         if plan["http_active"]:
             cand_http = plan["http_port"]
             if cand_http == https_port:
-                cand_http = https_port - 1 if https_port > 1 else https_port + 1
+                cand_http = https_port + 1 if https_port < 65535 else https_port - 1
             http_port = find_available_port(cand_http)
             if http_port == https_port:
                 http_port = find_available_port(https_port + 1)

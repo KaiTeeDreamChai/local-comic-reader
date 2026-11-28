@@ -38,7 +38,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "keyfile": "",
         "https_port": 7891,
         "http_enabled": True,
-        "http_port": 7890,
+        "http_port": 7892,
         "http_lan_only": True,
     }
 }
@@ -144,7 +144,7 @@ def get_ssl_config() -> Dict[str, Any]:
         ssl_cfg["keyfile"] = env_key
     ssl_cfg["https_port"] = _parse_env_int("LCR_HTTPS_PORT", int(ssl_cfg.get("https_port", 7891)))
     ssl_cfg["http_enabled"] = _parse_env_bool("LCR_HTTP_ENABLED", bool(ssl_cfg.get("http_enabled", True)))
-    ssl_cfg["http_port"] = _parse_env_int("LCR_HTTP_PORT", int(ssl_cfg.get("http_port", 7890)))
+    ssl_cfg["http_port"] = _parse_env_int("LCR_HTTP_PORT", int(ssl_cfg.get("http_port", 7892)))
     ssl_cfg["http_lan_only"] = _parse_env_bool("LCR_HTTP_LAN_ONLY", bool(ssl_cfg.get("http_lan_only", True)))
     return ssl_cfg
 

@@ -38,7 +38,7 @@
   - 播放器内置 ±10 秒快捷微调与全屏播放控制。
 
 ### 2. 🌐 远程访问、IPv6 直连与安全防护体系
-- [x] **原生 HTTPS 与 HTTP/HTTPS 双端口并行**：支持配置 SSL 证书与私钥直接由 Uvicorn 原生提供 HTTPS 加密服务（如 `https://mycomic.dynv6.net:7891`），并可按需保留仅内网 IPv4 监听的 HTTP 端口（如 `7890`），兼顾外网绿锁安全与局域网零警告高速直连。
+- [x] **原生 HTTPS 与 HTTP/HTTPS 双端口并行**：支持配置 SSL 证书与私钥直接由 Uvicorn 原生提供 HTTPS 加密服务（如 `https://mycomic.dynv6.net:7891`），并可按需保留仅内网 IPv4 监听的 HTTP 端口（如 `7892`），兼顾外网绿锁安全与局域网零警告高速直连。
 - [x] **公网 IPv6 双栈原生监听**：服务同时绑定 IPv4（`0.0.0.0`）与 IPv6（`::`），在外网使用 5G/4G 流量无需穿透服务器中转，直连 PC。
 - [x] **动态域名 (DDNS) 适配与链接生成**：支持配置 `dynv6`、`DuckDNS`、`Cloudflare` 等动态域名，自动生成包含端口的完整直接访问 URL 与二维码。
 - [x] **自适应远程密码安全锁 (Remote Auth)**：
@@ -130,7 +130,7 @@
 - **变更类型**：`Feature` / `Security` (原生 TLS、双端口并发与安全 Cookie 加固)
 - **涉及文件**：
   - `backend/config.py` (新增 `ssl` 配置节与 `get_ssl_config`/`save_ssl_config`，支持环境变量覆写与证书存在性/端口冲突校验)
-  - `run.py` (新增 `resolve_runtime_server_plan`、`create_ipv4_sockets` 与 `run_uvicorn_servers`，支持原生 HTTPS 单端口或 HTTPS + 仅内网 IPv4 HTTP 双端口同一进程并发运行，证书异常自动优雅回退 HTTP 并适配无头 Linux/浏览器禁用变量)
+  - `run.py` (新增 `resolve_runtime_server_plan`、`create_ipv4_sockets` 与 `run_uvicorn_servers`，支持原生 HTTPS 单端口或 HTTPS + 仅内网 IPv4 HTTP 7892 双端口同一进程并发运行，证书异常自动优雅回退 HTTP 并适配无头 Linux/浏览器禁用变量)
   - `backend/routers/auth.py` (登录 Cookie `comic_auth_token` 升级为 `httponly=True`，并在 HTTPS 请求下自动设置 `secure=True`)
   - `backend/routers/system.py` (新增 `GET /api/ssl/config` 与 `POST /api/ssl/config`，更新 `/api/info` 输出 HTTPS 域名/IPv6 与局域网 HTTP 链接)
   - `frontend/js/modules/api.js`、`frontend/js/app.js`、`frontend/js/i18n.js`、`frontend/index.html` (设置弹窗新增「HTTPS 原生加密与双端口模式」配置卡片与运行状态徽章，静态资源版本号升级至 `?v=1.4.5`)

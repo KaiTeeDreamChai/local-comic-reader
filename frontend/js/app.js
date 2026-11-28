@@ -1075,7 +1075,7 @@ createApp({
       keyfile: '',
       https_port: 7891,
       http_enabled: true,
-      http_port: 7890,
+      http_port: 7892,
       http_lan_only: true,
       https_active: false,
       http_active: true
@@ -1106,7 +1106,7 @@ createApp({
           keyfile: (sslSettings.keyfile || '').trim(),
           https_port: Number(sslSettings.https_port) || 7891,
           http_enabled: !!sslSettings.http_enabled,
-          http_port: Number(sslSettings.http_port) || 7890,
+          http_port: Number(sslSettings.http_port) || 7892,
           http_lan_only: !!sslSettings.http_lan_only
         });
         if (res && res.ssl) {
