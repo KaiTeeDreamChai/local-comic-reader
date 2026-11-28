@@ -788,9 +788,8 @@ createApp({
       if (childFolderId) {
         highlightedItemId.value = childFolderId;
       }
-      if (breadcrumbs.value.length >= 2) {
-        const parentCrumb = breadcrumbs.value[breadcrumbs.value.length - 2];
-        loadLibrary(parentCrumb.encoded_path);
+      if (currentDirectory.value && Object.prototype.hasOwnProperty.call(currentDirectory.value, 'encoded_parent_path')) {
+        loadLibrary(currentDirectory.value.encoded_parent_path || '');
       } else {
         loadLibrary('');
       }
