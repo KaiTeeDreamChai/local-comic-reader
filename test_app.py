@@ -575,4 +575,80 @@ res_bad_tags = client.get("/api/ehentai/search", params={"tags_json": "{not-json
 assert res_bad_tags.status_code == 400
 print("✓ E-Hentai tag/artist/group formatting, tagsuggest & combined search verified")
 
+# 9.5 E-Hentai fuzzy search engine & Chinese tag translation database
+from backend.ehentai.tag_db import EHTagDatabase
+
+with tempfile.TemporaryDirectory() as tag_tmp:
+    tmp_db_file = Path(tag_tmp) / "eh_tag_test.json"
+    tag_db = EHTagDatabase(cache_file=tmp_db_file)
+    assert tag_db.has_full_db is False
+    # Seed Chinese query works out of the box
+    seed_hits = tag_db.search_fuzzy("明日方舟")
+    assert len(seed_hits) >= 1 and seed_hits[0]["key"] == "arknights"
+
+    # Load mock EhTagTranslation db.text.json format
+    mock_eh_translation = {
+        "head": {"committer": {"when": "2026-11-28T00:00:00Z"}},
+        "data": [
+            {
+                "namespace": "female",
+                "data": {
+                    "twintails": {"name": "双马尾", "intro": "两侧扎起的辫子，傲娇标配"},
+                    "big breasts": {"name": "巨乳", "intro": "欧派很大"},
+                },
+            },
+            {
+                "namespace": "parody",
+                "data": {
+                    "arknights": {"name": "明日方舟", "intro": "鹰角手游塔防"},
+                    "touhou project": {"name": "东方Project", "intro": "东方同人"},
+                },
+            },
+            {
+                "namespace": "artist",
+                "data": {
+                    "rebecca": {"name": "丽贝卡", "intro": "画风细腻的插画师"},
+                },
+            },
+        ],
+    }
+    loaded_count = tag_db.load_from_eh_translation_json(mock_eh_translation, save=True)
+    assert loaded_count == 5 and tmp_db_file.exists()
+
+    # Reload from disk cache
+    tag_db_reloaded = EHTagDatabase(cache_file=tmp_db_file)
+    assert tag_db_reloaded.has_full_db is True and len(tag_db_reloaded._entries) == 5
+
+    # Chinese substring + alias intro + operator exclude + inline Chinese namespace
+    zh_hits = tag_db_reloaded.search_fuzzy("双马尾")
+    assert zh_hits[0]["namespace"] == "female" and zh_hits[0]["key"] == "twintails"
+    alias_hits = tag_db_reloaded.search_fuzzy("傲娇标配")
+    assert len(alias_hits) == 1 and alias_hits[0]["key"] == "twintails"
+
+    excl_hits = tag_db_reloaded.search_fuzzy("-双马尾")
+    assert excl_hits[0]["excluded"] is True and excl_hits[0]["token"] == '-female:"twintails$"'
+
+    ns_hits = tag_db_reloaded.search_fuzzy("作者:reb")
+    assert len(ns_hits) == 1 and ns_hits[0]["namespace"] == "artist" and ns_hits[0]["key"] == "rebecca"
+
+    # Subsequence & typo fuzzy match
+    subseq_hits = tag_db_reloaded.search_fuzzy("twntls")
+    assert any(h["key"] == "twintails" for h in subseq_hits)
+    typo_hits = tag_db_reloaded.search_fuzzy("arknight")
+    assert any(h["key"] == "arknights" for h in typo_hits)
+
+    # Translation map & related suggestions
+    tr_dict = tag_db_reloaded.translate_tags_dict({"female": ["twintails"], "parody": ["arknights"]})
+    assert tr_dict["female:twintails"]["name"] == "双马尾"
+    related = tag_db_reloaded.suggest_related_tags_for_query("明日方舟")
+    assert len(related) == 1 and related[0]["key"] == "arknights"
+
+res_tag_status = client.get("/api/ehentai/tags/status")
+assert res_tag_status.status_code == 200 and res_tag_status.json()["tag_count"] > 0
+res_zh_suggest = client.get("/api/ehentai/tags/suggest", params={"q": "双马尾"})
+assert res_zh_suggest.status_code == 200
+zh_sugs = res_zh_suggest.json()["suggestions"]
+assert len(zh_sugs) >= 1 and zh_sugs[0]["key"] == "twintails"
+print("✓ E-Hentai fuzzy search engine & Chinese tag DB verified")
+
 print("\n🎉 ALL TESTS PASSED SUCCESSFULLY!")

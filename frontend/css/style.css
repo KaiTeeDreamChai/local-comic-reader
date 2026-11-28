@@ -700,6 +700,25 @@ html.light .eh-tag-pill.is-selected .eh-tag-pill-add {
   color: #ffffff !important;
 }
 
+/* E-Hentai Fuzzy Autocomplete Popover & Related Tag Bar in Light Mode */
+html.light .eh-suggest-popover {
+  background-color: #ffffff !important;
+  border-color: #cbd5e1 !important;
+  box-shadow: 0 20px 30px -10px rgba(15, 23, 42, 0.16) !important;
+}
+html.light .eh-suggest-item {
+  color: #1e293b !important;
+}
+html.light .eh-suggest-item:hover,
+html.light .eh-suggest-item.is-active {
+  background-color: #eff6ff !important;
+  color: #1d4ed8 !important;
+}
+html.light .eh-related-bar {
+  background-color: rgba(248, 250, 252, 0.92) !important;
+  border-color: #e2e8f0 !important;
+}
+
 /* 5. Modals & Internal Cards in Light Mode */
 html.light .from-blue-950\/50 {
   --tw-gradient-from: #eff6ff !important;

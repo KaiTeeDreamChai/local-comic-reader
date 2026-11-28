@@ -229,7 +229,7 @@ const i18n = {
     // E-Hentai
     navEHentai: 'E-Hentai',
     ehTitle: 'E-Hentai 在线搜索与下载',
-    ehSearchPlaceholder: '输入 E-Hentai 关键词、作者或英文标签 (如 touhou chinese)...',
+    ehSearchPlaceholder: '支持中文/英文模糊搜索、标签、作者或 -排除词 (如 双马尾、明日方舟、作者:xxx)...',
     ehSearchBtn: '搜索',
     ehSearching: '搜索中...',
     ehSearchFailed: '搜索 E-Hentai 失败，请检查代理配置',
@@ -282,7 +282,22 @@ const i18n = {
     ehSuggestLoading: '正在联想标签...',
     ehClickTagSearch: '点击立即按此标签搜索',
     ehAppendTagTitle: '加入/移出上方组合搜索标签栏',
-    ehSearchSelectedTagsBtn: '用已选标签搜索 ({count})'
+    ehSearchSelectedTagsBtn: '用已选标签搜索 ({count})',
+    ehTagDbBtn: '中文词库',
+    ehTagDbTitle: '中文标签模糊搜索词库 (EhTagTranslation)',
+    ehTagDbReadyFull: '已加载完整词库 ({count} 条)',
+    ehTagDbBuiltinOnly: '当前为内置基础词库 ({count} 条)，建议通过代理更新完整词库',
+    ehTagDbUpdateBtn: '更新词库',
+    ehTagDbUpdating: '更新词库中...',
+    ehTagDbUpdatedMsg: '中文标签词库已更新，共加载 {count} 条标签',
+    ehTagDbUpgradeHint: '点击下载完整中文标签词库 (~5万条)，解锁全量中文模糊搜索与标签翻译',
+    ehRelatedTagsLabel: '猜你想搜（精准标签）',
+    ehRelatedTagTip: '点击将关键词替换为该精准标签搜索',
+    ehSuggestAppendOnly: '仅添加到标签栏（不立即搜索）',
+    ehSuggestExcludeBadge: '排除',
+    ehSuggestKeyHint: '↑↓ 选择 · Enter 确认 · Esc 关闭',
+    ehSourceLocal: '词库',
+    ehSourceRemote: 'EH'
   },
 
   en: {
@@ -500,7 +515,7 @@ const i18n = {
     // E-Hentai
     navEHentai: 'E-Hentai',
     ehTitle: 'E-Hentai Search & Download',
-    ehSearchPlaceholder: 'Enter E-Hentai keywords, artist, or tags (e.g. touhou chinese)...',
+    ehSearchPlaceholder: 'Fuzzy search CN/EN tags, artist, group or -exclude (e.g. 双马尾, arknights)...',
     ehSearchBtn: 'Search',
     ehSearching: 'Searching...',
     ehSearchFailed: 'Failed to search E-Hentai. Please check proxy settings.',
@@ -553,7 +568,22 @@ const i18n = {
     ehSuggestLoading: 'Loading tag suggestions...',
     ehClickTagSearch: 'Click to search this tag immediately',
     ehAppendTagTitle: 'Add/remove in search bar for combined search',
-    ehSearchSelectedTagsBtn: 'Search Selected Tags ({count})'
+    ehSearchSelectedTagsBtn: 'Search Selected Tags ({count})',
+    ehTagDbBtn: 'Tag DB',
+    ehTagDbTitle: 'Chinese Tag Fuzzy Search DB (EhTagTranslation)',
+    ehTagDbReadyFull: 'Full DB Loaded ({count} tags)',
+    ehTagDbBuiltinOnly: 'Built-in seed ({count} tags). Update via proxy for full DB',
+    ehTagDbUpdateBtn: 'Update DB',
+    ehTagDbUpdating: 'Updating DB...',
+    ehTagDbUpdatedMsg: 'Tag database updated ({count} tags loaded)',
+    ehTagDbUpgradeHint: 'Download full Chinese tag DB (~50k tags) for complete fuzzy search & translations',
+    ehRelatedTagsLabel: 'Did you mean (Tags)',
+    ehRelatedTagTip: 'Click to search using this exact tag',
+    ehSuggestAppendOnly: 'Add to tag bar without searching yet',
+    ehSuggestExcludeBadge: 'Exclude',
+    ehSuggestKeyHint: '↑↓ Select · Enter Confirm · Esc Close',
+    ehSourceLocal: 'DB',
+    ehSourceRemote: 'EH'
   }
 };
 

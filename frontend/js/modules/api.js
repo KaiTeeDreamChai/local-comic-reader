@@ -250,6 +250,19 @@ const API = {
     return await res.json();
   },
 
+  async getEHTagStatus() {
+    const res = await fetch('/api/ehentai/tags/status');
+    if (!res.ok) throw new Error('获取标签词库状态失败');
+    return await res.json();
+  },
+
+  async updateEHTagDb() {
+    const res = await fetch('/api/ehentai/tags/update', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '更新中文标签词库失败');
+    return data;
+  },
+
   async getEHGalleryDetail(gid, token) {
     const res = await fetch(`/api/ehentai/gallery/${gid}/${encodeURIComponent(token)}`);
     const data = await res.json();

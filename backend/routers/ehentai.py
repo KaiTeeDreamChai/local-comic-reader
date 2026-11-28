@@ -8,7 +8,8 @@ from pydantic import BaseModel
 from ..config import get_ehentai_config, get_ehentai_download_dir, save_ehentai_config
 from ..ehentai.client import eh_client, fetch_proxy_image
 from ..ehentai.downloader import eh_download_manager
-from ..ehentai.parser import EHSiteError
+from ..ehentai.parser import EHSiteError, format_tag_token
+from ..ehentai.tag_db import EH_NAMESPACE_ZH, eh_tag_db
 
 router = APIRouter(prefix="/api/ehentai", tags=["E-Hentai"])
 
@@ -65,15 +66,64 @@ async def test_proxy_endpoint():
         raise HTTPException(status_code=502, detail=f"连接 E-Hentai 失败: {str(e)}")
 
 
+@router.get("/tags/status")
+def get_tag_db_status():
+    return eh_tag_db.get_status()
+
+
+@router.post("/tags/update")
+async def update_tag_db_endpoint():
+    try:
+        db_status = await eh_tag_db.update_from_remote(eh_client._build_async_client)
+        return {"status": "success", "db_status": db_status}
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
 @router.get("/tags/suggest")
 async def suggest_tags_endpoint(q: str = Query(""), ns: str = Query("")):
-    if not q.strip():
-        return {"suggestions": []}
-    try:
-        suggestions = await eh_client.suggest_tags(q, namespace=ns)
-        return {"suggestions": suggestions}
-    except Exception as e:
-        return {"suggestions": [], "error": str(e)}
+    clean_q = q.strip()
+    if not clean_q:
+        return {"suggestions": [], "db_status": eh_tag_db.get_status()}
+
+    parsed = eh_tag_db.parse_query_input(clean_q, default_namespace=ns)
+    local_suggestions = eh_tag_db.search_fuzzy(clean_q, namespace=ns, limit=18)
+
+    merged: List[Dict[str, Any]] = list(local_suggestions)
+    seen = {(s["namespace"], s["key"].lower()) for s in merged}
+
+    term = parsed["term"]
+    target_ns = parsed["namespace"]
+    is_excluded = bool(parsed["excluded"])
+
+    if term and term.isascii() and len(term) >= 2 and target_ns != "uploader" and len(merged) < 12:
+        try:
+            remote_raw = await eh_client.suggest_tags(term, namespace=target_ns)
+            for item in remote_raw:
+                item_ns = item.get("namespace") or ""
+                item_key = (item.get("key") or "").strip()
+                if not item_key:
+                    continue
+                pair = (item_ns, item_key.lower())
+                if pair in seen:
+                    continue
+                seen.add(pair)
+                tr = eh_tag_db.translate_tag(item_ns, item_key)
+                merged.append({
+                    "namespace": item_ns,
+                    "translated_namespace": tr["translated_namespace"],
+                    "key": item_key,
+                    "name": tr["name"],
+                    "intro": tr["intro"],
+                    "excluded": is_excluded,
+                    "token": format_tag_token(item_ns, item_key, excluded=is_excluded),
+                    "score": 0.0,
+                    "source": "remote",
+                })
+        except Exception:
+            pass
+
+    return {"suggestions": merged[:20], "db_status": eh_tag_db.get_status()}
 
 
 @router.get("/search")
@@ -111,8 +161,10 @@ async def search_ehentai(
         raise HTTPException(status_code=502, detail=f"搜索 E-Hentai 失败: {str(e)}")
 
     dl_map = eh_download_manager.get_downloaded_map()
+    all_tag_strs: List[str] = []
     for item in res["galleries"]:
         item["proxied_cover_url"] = _proxy_cover(item.get("cover_url", ""))
+        all_tag_strs.extend(item.get("tags") or [])
         dl_info = dl_map.get(item["gid"])
         if dl_info:
             item["download_status"] = dl_info["status"]
@@ -123,6 +175,19 @@ async def search_ehentai(
             item["downloaded_pages"] = 0
             item["local_comic_id"] = ""
 
+    for t in parsed_tags or []:
+        t_ns = (t.get("namespace") or "").strip().lower()
+        t_key = (t.get("key") or "").strip()
+        if t_key:
+            all_tag_strs.append(f"{t_ns}:{t_key}")
+
+    res["tag_translations"] = eh_tag_db.translate_tag_strings(all_tag_strs)
+    res["namespace_translations"] = EH_NAMESPACE_ZH
+    res["suggested_tags"] = (
+        eh_tag_db.suggest_related_tags_for_query(q, exclude_tags=parsed_tags, limit=8)
+        if q.strip()
+        else []
+    )
     return res
 
 
@@ -138,6 +203,9 @@ async def get_gallery_detail(gid: int, token: str, p: int = Query(0)):
     detail["proxied_cover_url"] = _proxy_cover(detail.get("cover_url", ""))
     for thumb in detail.get("thumbnails") or []:
         thumb["proxied_thumb_url"] = _proxy_cover(thumb.get("thumb_url", ""))
+
+    detail["tag_translations"] = eh_tag_db.translate_tags_dict(detail.get("tags") or {})
+    detail["namespace_translations"] = EH_NAMESPACE_ZH
 
     dl_info = eh_download_manager.get_downloaded_map().get(gid)
     if dl_info:

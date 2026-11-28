@@ -18,6 +18,35 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
   const ehTagSuggestions = ref([]);
   const ehSuggestLoading = ref(false);
   const ehShowSuggestions = ref(false);
+  const ehActiveSuggestIndex = ref(-1);
+  const ehRelatedTags = ref([]);
+  const ehTagTranslations = ref({});
+  const ehNamespaceTranslations = ref({
+    reclass: '重新分类',
+    language: '语言',
+    parody: '原作',
+    character: '角色',
+    group: '团队',
+    artist: '作者',
+    cosplayer: 'Coser',
+    male: '男性',
+    female: '女性',
+    mixed: '混合',
+    other: '其他',
+    location: '地点',
+    temp: '临时',
+    uploader: '上传者'
+  });
+  const ehTagDbStatus = reactive({
+    ready: true,
+    has_full_db: false,
+    updating: false,
+    tag_count: 0,
+    updated_at: '',
+    source_commit_time: '',
+    error: ''
+  });
+  const ehTagDbMsg = ref('');
 
   const ehNamespaceOptions = [
     { value: '', labelKey: 'ehNsAll' },
@@ -82,6 +111,89 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
     return ehDownloads.value.filter(t => t.status === 'queued' || t.status === 'downloading').length;
   });
 
+  const syncTagDbStatus = (status) => {
+    if (!status || typeof status !== 'object') return;
+    ehTagDbStatus.ready = status.ready !== false;
+    ehTagDbStatus.has_full_db = !!status.has_full_db;
+    ehTagDbStatus.updating = !!status.updating;
+    ehTagDbStatus.tag_count = Number(status.tag_count || 0);
+    ehTagDbStatus.updated_at = status.updated_at || '';
+    ehTagDbStatus.source_commit_time = status.source_commit_time || '';
+    ehTagDbStatus.error = status.error || '';
+  };
+
+  const mergeTagTranslations = (mapObj) => {
+    if (!mapObj || typeof mapObj !== 'object') return;
+    const next = { ...ehTagTranslations.value };
+    let changed = false;
+    for (const [k, v] of Object.entries(mapObj)) {
+      if (!k || !v) continue;
+      const normKey = k.toLowerCase();
+      if (v.name || v.intro) {
+        next[normKey] = {
+          name: v.name || (next[normKey] && next[normKey].name) || '',
+          intro: v.intro || (next[normKey] && next[normKey].intro) || ''
+        };
+        changed = true;
+      }
+    }
+    if (changed) {
+      ehTagTranslations.value = next;
+    }
+  };
+
+  const getEHTagZh = (ns, key) => {
+    const cleanNs = (ns || '').trim().toLowerCase();
+    const cleanKey = (key || '').trim().toLowerCase();
+    if (!cleanKey) return '';
+    const hit = ehTagTranslations.value[`${cleanNs}:${cleanKey}`];
+    return (hit && hit.name) || '';
+  };
+
+  const getEHTagIntro = (ns, key) => {
+    const cleanNs = (ns || '').trim().toLowerCase();
+    const cleanKey = (key || '').trim().toLowerCase();
+    if (!cleanKey) return '';
+    const hit = ehTagTranslations.value[`${cleanNs}:${cleanKey}`];
+    return (hit && hit.intro) || '';
+  };
+
+  const getEHNamespaceLabel = (ns) => {
+    const cleanNs = (ns || '').trim().toLowerCase();
+    const zh = ehNamespaceTranslations.value[cleanNs];
+    return zh ? `${ns} · ${zh}` : ns;
+  };
+
+  const loadEHTagStatus = async () => {
+    try {
+      const status = await window.API.getEHTagStatus();
+      syncTagDbStatus(status);
+    } catch (e) {
+      console.warn('Failed to load E-Hentai tag DB status:', e);
+    }
+  };
+
+  const handleUpdateEHTagDb = async () => {
+    if (ehTagDbStatus.updating) return;
+    ehTagDbStatus.updating = true;
+    ehTagDbMsg.value = '';
+    try {
+      const res = await window.API.updateEHTagDb();
+      if (res && res.db_status) {
+        syncTagDbStatus(res.db_status);
+      }
+      ehTagDbMsg.value = t('ehTagDbUpdatedMsg', { count: ehTagDbStatus.tag_count });
+      if (ehQuery.value.trim()) {
+        onEHQueryInput();
+      }
+      setTimeout(() => { ehTagDbMsg.value = ''; }, 5000);
+    } catch (e) {
+      ehTagDbMsg.value = (e && e.message) || '更新失败';
+    } finally {
+      ehTagDbStatus.updating = false;
+    }
+  };
+
   const loadEHConfig = async () => {
     try {
       const cfg = await window.API.getEHConfig();
@@ -96,6 +208,7 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
     } catch (e) {
       console.warn('Failed to load E-Hentai config:', e);
     }
+    loadEHTagStatus();
   };
 
   const handleSaveEHConfig = async () => {
@@ -225,6 +338,7 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
     ehError.value = '';
     ehHasSearched.value = true;
     ehShowSuggestions.value = false;
+    ehActiveSuggestIndex.value = -1;
     try {
       const excluded = Array.from(ehExcludedCats.value).join(',');
       const res = await window.API.searchEHentai({
@@ -239,6 +353,22 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
       ehNextGid.value = res.next_gid || null;
       ehPrevGid.value = res.prev_gid || null;
       ehTotalText.value = res.total_text || '';
+      if (res.tag_translations) {
+        mergeTagTranslations(res.tag_translations);
+      }
+      if (res.namespace_translations) {
+        ehNamespaceTranslations.value = { ...ehNamespaceTranslations.value, ...res.namespace_translations };
+      }
+      ehRelatedTags.value = Array.isArray(res.suggested_tags) ? res.suggested_tags : [];
+      if (ehRelatedTags.value.length > 0) {
+        const extra = {};
+        for (const rt of ehRelatedTags.value) {
+          if (rt && rt.key && (rt.name || rt.intro)) {
+            extra[`${(rt.namespace || '').toLowerCase()}:${rt.key.toLowerCase()}`] = { name: rt.name || '', intro: rt.intro || '' };
+          }
+        }
+        mergeTagTranslations(extra);
+      }
     } catch (e) {
       ehError.value = (e && e.message) || t('ehSearchFailed');
     } finally {
@@ -248,8 +378,10 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
 
   const onEHQueryInput = () => {
     if (suggestTimer) clearTimeout(suggestTimer);
+    ehActiveSuggestIndex.value = -1;
     const q = ehQuery.value.trim();
-    const minLen = ehSearchNamespace.value ? 1 : 2;
+    const hasCJK = /[\u4e00-\u9fff\u3040-\u30ff]/.test(q);
+    const minLen = (ehSearchNamespace.value || hasCJK) ? 1 : 2;
     if (q.length < minLen) {
       ehTagSuggestions.value = [];
       ehShowSuggestions.value = false;
@@ -263,20 +395,35 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
       try {
         const res = await window.API.suggestEHTags(q, ehSearchNamespace.value);
         if (ehQuery.value.trim() === q) {
-          ehTagSuggestions.value = (res && res.suggestions) || [];
+          const list = (res && res.suggestions) || [];
+          ehTagSuggestions.value = list;
+          if (res && res.db_status) {
+            syncTagDbStatus(res.db_status);
+          }
+          const extra = {};
+          for (const s of list) {
+            if (s && s.key && (s.name || s.intro)) {
+              extra[`${(s.namespace || '').toLowerCase()}:${s.key.toLowerCase()}`] = {
+                name: s.name || '',
+                intro: s.intro || ''
+              };
+            }
+          }
+          mergeTagTranslations(extra);
         }
       } catch (e) {
         ehTagSuggestions.value = [];
       } finally {
         ehSuggestLoading.value = false;
       }
-    }, 280);
+    }, 150);
   };
 
   const hideEHSuggestionsDelayed = () => {
     if (blurSuggestTimer) clearTimeout(blurSuggestTimer);
     blurSuggestTimer = setTimeout(() => {
       ehShowSuggestions.value = false;
+      ehActiveSuggestIndex.value = -1;
     }, 180);
   };
 
@@ -286,19 +433,28 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
     return ehSelectedTags.value.some(t => (t.namespace || '').toLowerCase() === ns && (t.key || '').toLowerCase() === k);
   };
 
-  const addEHTag = (namespace, key, { searchNow = false, replace = false, closeDetail = false } = {}) => {
+  const addEHTag = (
+    namespace,
+    key,
+    { searchNow = false, replace = false, closeDetail = false, excluded = false, name = '', intro = '' } = {}
+  ) => {
     const cleanKey = (key || '').trim();
     if (!cleanKey) return;
     const cleanNs = (namespace || '').trim().toLowerCase();
 
+    if (name || intro) {
+      mergeTagTranslations({ [`${cleanNs}:${cleanKey.toLowerCase()}`]: { name, intro } });
+    }
+
     if (replace) {
-      ehSelectedTags.value = [{ namespace: cleanNs, key: cleanKey, excluded: false }];
+      ehSelectedTags.value = [{ namespace: cleanNs, key: cleanKey, excluded: !!excluded }];
       ehQuery.value = '';
     } else if (!isEHTagSelected(cleanNs, cleanKey)) {
-      ehSelectedTags.value = [...ehSelectedTags.value, { namespace: cleanNs, key: cleanKey, excluded: false }];
+      ehSelectedTags.value = [...ehSelectedTags.value, { namespace: cleanNs, key: cleanKey, excluded: !!excluded }];
     }
 
     ehShowSuggestions.value = false;
+    ehActiveSuggestIndex.value = -1;
     if (closeDetail) {
       ehShowDetailModal.value = false;
     }
@@ -357,13 +513,68 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
     searchEHentai();
   };
 
-  const selectEHSuggestion = (sug) => {
+  const selectEHSuggestion = (sug, { searchNow = true } = {}) => {
     if (blurSuggestTimer) clearTimeout(blurSuggestTimer);
     if (!sug || !sug.key) return;
-    addEHTag(sug.namespace || '', sug.key, { searchNow: true });
+    addEHTag(sug.namespace || '', sug.key, {
+      searchNow,
+      excluded: !!sug.excluded,
+      name: sug.name || '',
+      intro: sug.intro || ''
+    });
     ehQuery.value = '';
     ehTagSuggestions.value = [];
     ehShowSuggestions.value = false;
+    ehActiveSuggestIndex.value = -1;
+  };
+
+  const applyRelatedTag = (sug, { replaceQuery = true } = {}) => {
+    if (!sug || !sug.key) return;
+    if (replaceQuery) {
+      ehQuery.value = '';
+    }
+    addEHTag(sug.namespace || '', sug.key, {
+      searchNow: true,
+      excluded: !!sug.excluded,
+      name: sug.name || '',
+      intro: sug.intro || ''
+    });
+  };
+
+  const handleEHQueryKeydown = (e) => {
+    if (!e) return;
+    const list = ehTagSuggestions.value || [];
+    if (e.key === 'ArrowDown') {
+      if (list.length > 0) {
+        e.preventDefault();
+        ehShowSuggestions.value = true;
+        ehActiveSuggestIndex.value = (ehActiveSuggestIndex.value + 1) % list.length;
+      }
+      return;
+    }
+    if (e.key === 'ArrowUp') {
+      if (list.length > 0) {
+        e.preventDefault();
+        ehShowSuggestions.value = true;
+        ehActiveSuggestIndex.value = ehActiveSuggestIndex.value <= 0
+          ? list.length - 1
+          : ehActiveSuggestIndex.value - 1;
+      }
+      return;
+    }
+    if (e.key === 'Escape') {
+      ehShowSuggestions.value = false;
+      ehActiveSuggestIndex.value = -1;
+      return;
+    }
+    if (e.key === 'Enter') {
+      if (ehShowSuggestions.value && ehActiveSuggestIndex.value >= 0 && list[ehActiveSuggestIndex.value]) {
+        e.preventDefault();
+        selectEHSuggestion(list[ehActiveSuggestIndex.value], { searchNow: true });
+      } else {
+        handleEHSearchSubmit();
+      }
+    }
   };
 
   const openEHGalleryDetail = async (gallery) => {
@@ -372,6 +583,12 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
     ehDetailLoading.value = true;
     try {
       const detail = await window.API.getEHGalleryDetail(gallery.gid, gallery.token);
+      if (detail && detail.tag_translations) {
+        mergeTagTranslations(detail.tag_translations);
+      }
+      if (detail && detail.namespace_translations) {
+        ehNamespaceTranslations.value = { ...ehNamespaceTranslations.value, ...detail.namespace_translations };
+      }
       ehSelectedGallery.value = { ...gallery, ...detail };
     } catch (e) {
       ehError.value = (e && e.message) || '加载详情失败';
@@ -475,8 +692,18 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
     ehTagSuggestions,
     ehSuggestLoading,
     ehShowSuggestions,
+    ehActiveSuggestIndex,
+    ehRelatedTags,
+    ehTagDbStatus,
+    ehTagDbMsg,
+    getEHTagZh,
+    getEHTagIntro,
+    getEHNamespaceLabel,
+    loadEHTagStatus,
+    handleUpdateEHTagDb,
     onEHQueryInput,
     hideEHSuggestionsDelayed,
+    handleEHQueryKeydown,
     isEHTagSelected,
     addEHTag,
     searchByEHTag,
@@ -487,6 +714,7 @@ function useEHentai({ openComic, refreshBookshelves, showSettingsModal, t }) {
     handleEHAddCurrentAsTag,
     handleEHSearchSubmit,
     selectEHSuggestion,
+    applyRelatedTag,
     ehSelectedGallery,
     ehDetailLoading,
     ehShowDetailModal,
