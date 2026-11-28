@@ -255,4 +255,104 @@ assert dynamic_folder_updated is not None
 assert encode_path(str(ch3_file.resolve())) in dynamic_folder_updated["cover_url"]
 print("✓ Folder cover dynamically updated to newly downloaded comic (Chapter 03)")
 
+# 8. Regression tests for security fixes & LRU cache
+import tempfile
+from backend.config import CONFIG_FILE, load_config, save_config
+from backend.auth import set_new_password
+from backend.app import fallback
+import backend.reader as reader_module
+
+# 8.1 Bookshelf path whitelist enforcement on comic & video endpoints (Fix 2)
+with tempfile.TemporaryDirectory() as outside_dir_str:
+    outside_dir = Path(outside_dir_str)
+    outside_txt = outside_dir / "secret.txt"
+    outside_txt.write_text("TOP SECRET", encoding="utf-8")
+    outside_mp4 = outside_dir / "secret.mp4"
+    outside_mp4.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+    outside_encoded_txt = encode_path(str(outside_txt))
+    outside_encoded_mp4 = encode_path(str(outside_mp4))
+    outside_encoded_dir = encode_path(str(outside_dir))
+
+    for endpoint in [
+        f"/api/comic/details?comic_id={outside_encoded_txt}",
+        f"/api/comic/page?comic_id={outside_encoded_txt}&page_index=0",
+        f"/api/comic/thumbnail?comic_id={outside_encoded_txt}&page_index=0",
+        f"/api/comic/download?comic_id={outside_encoded_txt}",
+        f"/api/comic/download?comic_id={outside_encoded_dir}",
+        f"/api/video/stream?comic_id={outside_encoded_mp4}",
+    ]:
+        res_block = client.get(endpoint)
+        assert res_block.status_code == 403, f"Expected 403 for {endpoint}, got {res_block.status_code}: {res_block.text}"
+print("✓ Bookshelf path whitelist enforced on all comic/video endpoints (403 outside shelf)")
+
+# 8.2 Static SPA fallback path traversal boundary (Fix 3)
+res_fallback_direct = fallback("../requirements.txt")
+assert Path(res_fallback_direct.path).name == "index.html", f"Traversal leaked file: {res_fallback_direct.path}"
+res_traversal_http = client.get("/%2e%2e/requirements.txt")
+assert res_traversal_http.status_code == 200
+assert "fastapi>=" not in res_traversal_http.text
+print("✓ Static SPA fallback blocks path traversal outside frontend/")
+
+# 8.3 Proxy header spoofing & /api/auth/config protection (Fix 1)
+orig_config_snapshot = CONFIG_FILE.read_text(encoding="utf-8") if CONFIG_FILE.exists() else None
+try:
+    set_new_password("TestSecret123!")
+    cfg_tmp = load_config()
+    cfg_tmp["settings"]["remote_auth_enabled"] = True
+    cfg_tmp["settings"]["lan_bypass_auth"] = True
+    cfg_tmp["settings"]["trust_proxy_headers"] = False
+    save_config(cfg_tmp)
+
+    remote_client = TestClient(app, client=("2408:8207::1234", 50000))
+    spoof_headers = {"X-Forwarded-For": "127.0.0.1", "X-Real-IP": "127.0.0.1"}
+
+    res_spoof = remote_client.get("/api/library/browse", headers=spoof_headers)
+    assert res_spoof.status_code == 401, f"Expected 401 on spoofed XFF, got {res_spoof.status_code}"
+
+    res_auth_cfg = remote_client.post(
+        "/api/auth/config",
+        json={"remote_auth_enabled": False},
+        headers=spoof_headers,
+    )
+    assert res_auth_cfg.status_code == 401, f"Expected 401 on unauthenticated /api/auth/config, got {res_auth_cfg.status_code}"
+
+    # When trust_proxy_headers=True, only local/LAN proxy peers may forward client IP
+    cfg_tmp = load_config()
+    cfg_tmp["settings"]["trust_proxy_headers"] = True
+    save_config(cfg_tmp)
+
+    local_proxy_client = TestClient(app, client=("127.0.0.1", 50000))
+    res_forwarded_remote = local_proxy_client.get("/api/library/browse", headers={"X-Forwarded-For": "2408:8207::5678"})
+    assert res_forwarded_remote.status_code == 401, f"Expected 401 when trusted proxy forwards remote IP, got {res_forwarded_remote.status_code}"
+
+    res_untrusted_spoof = remote_client.get("/api/library/browse", headers=spoof_headers)
+    assert res_untrusted_spoof.status_code == 401, f"Expected 401 when untrusted remote peer spoofs XFF, got {res_untrusted_spoof.status_code}"
+    print("✓ Remote auth blocks X-Forwarded-For spoofing and protects /api/auth/config")
+finally:
+    if orig_config_snapshot is not None:
+        CONFIG_FILE.write_text(orig_config_snapshot, encoding="utf-8")
+
+# 8.4 Thread-safe OrderedDict LRU cache eviction (Fix 6)
+orig_max_items = reader_module._MAX_MEM_CACHE_ITEMS
+try:
+    with reader_module._MEM_THUMB_CACHE_LOCK:
+        reader_module._MEM_THUMB_CACHE.clear()
+    reader_module._MAX_MEM_CACHE_ITEMS = 3
+
+    reader_module._mem_thumb_cache_put("k1", (b"v1", "image/webp"))
+    reader_module._mem_thumb_cache_put("k2", (b"v2", "image/webp"))
+    reader_module._mem_thumb_cache_put("k3", (b"v3", "image/webp"))
+    assert reader_module._mem_thumb_cache_get("k1") == (b"v1", "image/webp")
+    reader_module._mem_thumb_cache_put("k4", (b"v4", "image/webp"))
+
+    assert reader_module._mem_thumb_cache_get("k2") is None, "Least recently used key k2 should be evicted"
+    assert reader_module._mem_thumb_cache_get("k1") is not None
+    assert reader_module._mem_thumb_cache_get("k3") is not None
+    assert reader_module._mem_thumb_cache_get("k4") is not None
+    print("✓ OrderedDict LRU thumbnail cache eviction verified")
+finally:
+    reader_module._MAX_MEM_CACHE_ITEMS = orig_max_items
+    with reader_module._MEM_THUMB_CACHE_LOCK:
+        reader_module._MEM_THUMB_CACHE.clear()
+
 print("\n🎉 ALL TESTS PASSED SUCCESSFULLY!")

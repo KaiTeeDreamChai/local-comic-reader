@@ -1,3 +1,4 @@
+import copy
 import json
 import os
 from pathlib import Path
@@ -17,6 +18,7 @@ DEFAULT_CONFIG: Dict[str, Any] = {
         "custom_domain": "",  # e.g. "mycomic.dynv6.net" or custom IPv6 address
         "remote_auth_enabled": True,
         "lan_bypass_auth": True,
+        "trust_proxy_headers": False,
         "remote_password_hash": "",
         "remote_password_salt": "",
         "auth_secret_key": ""
@@ -27,19 +29,33 @@ DEFAULT_CONFIG: Dict[str, Any] = {
 def load_config() -> Dict[str, Any]:
     CONFIG_DIR.mkdir(parents=True, exist_ok=True)
     if not CONFIG_FILE.exists():
-        save_config(DEFAULT_CONFIG)
-        return DEFAULT_CONFIG.copy()
+        default_copy = copy.deepcopy(DEFAULT_CONFIG)
+        save_config(default_copy)
+        return default_copy
     try:
         with open(CONFIG_FILE, "r", encoding="utf-8") as f:
             data = json.load(f)
-            # Merge defaults for any missing keys
-            for k, v in DEFAULT_CONFIG.items():
-                if k not in data:
-                    data[k] = v
+            if not isinstance(data, dict):
+                return copy.deepcopy(DEFAULT_CONFIG)
+            if not isinstance(data.get("bookshelves"), list):
+                data["bookshelves"] = []
+            if not isinstance(data.get("settings"), dict):
+                data["settings"] = {}
+            for k, v in DEFAULT_CONFIG["settings"].items():
+                data["settings"].setdefault(k, copy.deepcopy(v))
             return data
     except Exception as e:
         print(f"Error loading config: {e}")
-        return DEFAULT_CONFIG.copy()
+        return copy.deepcopy(DEFAULT_CONFIG)
+
+
+def get_allowed_roots() -> List[Path]:
+    cfg = load_config()
+    return [
+        Path(shelf["path"]).resolve()
+        for shelf in cfg.get("bookshelves", [])
+        if shelf.get("path")
+    ]
 
 
 def save_config(config: Dict[str, Any]) -> None:

@@ -4,7 +4,7 @@ from pathlib import Path
 from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import FileResponse, StreamingResponse
 
-from ..utils import decode_path
+from ..utils import resolve_allowed_path
 
 router = APIRouter(tags=["Video Streaming"])
 
@@ -16,8 +16,7 @@ async def stream_video(request: Request, comic_id: str = Query(...)):
     Uses 1MB chunks and yields control to async loop so concurrent image/API requests are never blocked.
     """
     try:
-        file_path_str = decode_path(comic_id)
-        target = Path(file_path_str)
+        target = resolve_allowed_path(comic_id)
         if not target.exists() or not target.is_file():
             raise HTTPException(status_code=404, detail="视频文件不存在")
 
@@ -86,5 +85,11 @@ async def stream_video(request: Request, comic_id: str = Query(...)):
                 "Cache-Control": "public, max-age=86400"
             }
         )
+    except HTTPException:
+        raise
+    except PermissionError as e:
+        raise HTTPException(status_code=403, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))

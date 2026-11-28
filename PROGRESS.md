@@ -1,8 +1,8 @@
 # 📈 PROGRESS.md — 项目进度、功能清单与演进路线
 
-> **当前版本**：`v1.3.8`  
-> **当前阶段**：**生产级多端流式阅读私有云（体验与交互深化完成）**  
-> **最后更新时间**：`2026-10-04`
+> **当前版本**：`v1.3.9`  
+> **当前阶段**：**生产级多端流式阅读私有云（安全边界加固与性能优化）**  
+> **最后更新时间**：`2026-11-28`
 
 ---
 
@@ -116,6 +116,29 @@
 ## 五、 变更与演进记录 (Changelog & Audit Log)
 
 > 💡 **记录规范说明**：任何 AI Agent（或协作者）在完成代码调整、架构演进或缺陷修复后，必须在此处追加记录，明确日期、涉及文件、改动缘由与验证情况。
+
+### 📅 2026-11-28 — 安全边界加固、LRU 缩略图缓存优化与调试残留清理
+- **负责人**：`Gemini Agent`
+- **变更类型**：`Bugfix` / `Perf` (安全边界修复、缓存淘汰修复与仓库清理)
+- **涉及文件**：
+  - `backend/auth.py` (修复 `get_client_ip` 无条件信任 `X-Forwarded-For` / `X-Real-IP` 导致远程鉴权可被伪造绕过的问题)
+  - `backend/config.py` (新增 `trust_proxy_headers` 默认 `False` 开关、嵌套配置深拷贝合并与 `get_allowed_roots` 辅助函数)
+  - `backend/app.py` (收紧 `auth_middleware` 放行列表仅允许公开鉴权接口，防止未登录访问 `/api/auth/config`；在 `fallback` 路由强制校验 `FRONTEND_ROOT` 路径边界防穿越)
+  - `backend/utils.py` (新增 `is_path_allowed` 与 `resolve_allowed_path`，统一提供书架根目录白名单校验)
+  - `backend/routers/comic.py` (在 `/api/comic/details`、`/page`、`/thumbnail`、`/download` 全面接入 `resolve_allowed_path` 并显式返回 403/400)
+  - `backend/routers/video.py` (在 `/api/video/stream` 接入 `resolve_allowed_path` 并显式返回 403/400)
+  - `backend/scanner.py` (修复 `browse_directory` 在 `allowed_roots=[]` 空列表时跳过边界校验的问题，统一 fail-closed)
+  - `backend/reader.py` (将 `_MEM_THUMB_CACHE` 替换为线程安全的 `OrderedDict` 真实 LRU 缓存)
+  - `test_app.py` (补充代理头伪造防护、书架白名单越权拦截、静态兜底目录穿越、LRU 缓存淘汰 4 组回归测试)
+  - `get_render.js`、`get_render2.js`、`get_render3.js` (清理历史前端编译排查残留脚本)
+  - `PROGRESS.md` (同步版本至 `v1.3.9` 并记录本次修复详情)
+- **详细改动说明与设计决策**：
+  1. **防代理头伪造绕过远程密码锁**：默认仅采信直连 TCP 对端 IP (`request.client.host`)；仅当配置显式开启 `trust_proxy_headers=True` 且直连对端为本机/局域网代理时才解析 `X-Forwarded-For` / `X-Real-IP`。同时 `auth_middleware` 仅放行 `/api/auth/status`、`/api/auth/login`、`/api/auth/logout`，保护 `/api/auth/config` 不被未认证远程请求篡改。
+  2. **全媒体端点统一书架白名单沙箱**：将原本仅在目录浏览生效的白名单校验抽离为 `resolve_allowed_path`，覆盖漫画详情、图片流、缩略图、打包下载和视频点播全部端点，阻断通过 Base64 构造越权路径的任意文件读取风险。
+  3. **静态 SPA 兜底路由防穿越**：`fallback` 先 `.resolve()` 再验证路径处于 `FRONTEND_ROOT` 目录内，越界路径统一回退至 `index.html`。
+  4. **真 LRU 内存缩略图缓存**：用 `OrderedDict` + `threading.Lock` 实现读命中 `move_to_end` 与超限 `popitem(last=False)` 淘汰，解决此前满 500 项后新封面无法进入内存缓存的问题。
+  5. **清理根目录调试残留**：移除未被引用的 `get_render.js`、`get_render2.js`、`get_render3.js`。
+- **测试验证结论**：运行 `test_app.py` 全部现有集成测试与新增安全/LRU 回归测试均 100% 通过。
 
 ### 📅 2026-10-04 — 目录与书架封面动态按时间选取最新作品
 - **负责人**：`Gemini Agent`

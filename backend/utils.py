@@ -2,7 +2,8 @@ import base64
 import os
 import re
 import socket
-from typing import List
+from pathlib import Path
+from typing import List, Optional
 
 try:
     import natsort
@@ -33,6 +34,36 @@ def decode_path(encoded_str: str) -> str:
         return base64.urlsafe_b64decode(padded.encode('utf-8')).decode('utf-8')
     except Exception as e:
         raise ValueError(f"无效或不可用的路径编码: {str(e)}")
+
+
+def is_path_allowed(target_path: Path, allowed_roots: List[Path]) -> bool:
+    """Verify that target_path is inside at least one configured bookshelf root."""
+    if not allowed_roots:
+        return False
+    try:
+        resolved_target = target_path.resolve()
+    except Exception:
+        return False
+    for root in allowed_roots:
+        try:
+            resolved_root = root.resolve()
+            if resolved_target == resolved_root or resolved_root in resolved_target.parents:
+                return True
+        except Exception:
+            continue
+    return False
+
+
+def resolve_allowed_path(encoded_str: str, allowed_roots: Optional[List[Path]] = None) -> Path:
+    """Decode an encoded path and verify it falls inside configured bookshelf roots."""
+    decoded = decode_path(encoded_str)
+    if allowed_roots is None:
+        from .config import get_allowed_roots
+        allowed_roots = get_allowed_roots()
+    target = Path(decoded).resolve()
+    if not is_path_allowed(target, allowed_roots):
+        raise PermissionError("无法访问未在书架中配置的外部路径")
+    return target
 
 
 import ipaddress

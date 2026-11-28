@@ -108,22 +108,24 @@ def verify_auth_token(token: Optional[str]) -> bool:
 
 def get_client_ip(request: Request) -> str:
     """Extract real client IP address from request."""
-    # Check X-Forwarded-For
-    xff = request.headers.get("x-forwarded-for")
-    if xff:
-        client_ip = xff.split(",")[0].strip()
-        if client_ip:
-            return client_ip
-            
-    # Check X-Real-IP
-    x_real = request.headers.get("x-real-ip")
-    if x_real:
-        return x_real.strip()
-        
-    if request.client and request.client.host:
-        return request.client.host
-        
-    return "127.0.0.1"
+    peer_ip = request.client.host if (request.client and request.client.host) else ""
+    trust_proxy = bool(load_config().get("settings", {}).get("trust_proxy_headers", False))
+
+    # Only trust proxy forwarding headers when explicitly enabled and coming from a local/LAN proxy
+    if trust_proxy and peer_ip and is_local_ip(peer_ip, allow_lan=True):
+        xff = request.headers.get("x-forwarded-for")
+        if xff:
+            client_ip = xff.split(",")[0].strip()
+            if client_ip:
+                return client_ip
+
+        x_real = request.headers.get("x-real-ip")
+        if x_real:
+            real_ip = x_real.strip()
+            if real_ip:
+                return real_ip
+
+    return peer_ip or "127.0.0.1"
 
 
 def is_local_ip(ip_str: str, allow_lan: bool = True) -> bool:

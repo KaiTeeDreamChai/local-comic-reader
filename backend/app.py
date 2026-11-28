@@ -21,11 +21,11 @@ app.add_middleware(
 @app.middleware("http")
 async def auth_middleware(request: Request, call_next):
     path = request.url.path
-    # Allow static assets, index HTML, auth endpoints, system info, and favicon
+    # Allow static assets, index HTML, public auth endpoints, system info, and favicon
     if (
         path == "/"
         or path.startswith("/static")
-        or path.startswith("/api/auth")
+        or path in ("/api/auth/status", "/api/auth/login", "/api/auth/logout")
         or path == "/api/info"
         or path == "/favicon.ico"
     ):
@@ -49,6 +49,7 @@ async def auth_middleware(request: Request, call_next):
 app.include_router(api_router)
 
 FRONTEND_DIR = Path(__file__).resolve().parent.parent / "frontend"
+FRONTEND_ROOT = FRONTEND_DIR.resolve()
 
 # Serve static frontend files
 if FRONTEND_DIR.exists():
@@ -56,7 +57,7 @@ if FRONTEND_DIR.exists():
 
     @app.get("/")
     def index():
-        return FileResponse(FRONTEND_DIR / "index.html", headers={
+        return FileResponse(FRONTEND_ROOT / "index.html", headers={
             "Cache-Control": "no-cache, no-store, must-revalidate",
             "Pragma": "no-cache",
             "Expires": "0",
@@ -64,10 +65,13 @@ if FRONTEND_DIR.exists():
 
     @app.get("/{catch_all:path}")
     def fallback(catch_all: str):
-        target_file = FRONTEND_DIR / catch_all
-        if target_file.is_file():
-            return FileResponse(target_file)
-        return FileResponse(FRONTEND_DIR / "index.html", headers={
+        try:
+            target_file = (FRONTEND_ROOT / catch_all).resolve()
+            if (target_file == FRONTEND_ROOT or FRONTEND_ROOT in target_file.parents) and target_file.is_file():
+                return FileResponse(target_file)
+        except Exception:
+            pass
+        return FileResponse(FRONTEND_ROOT / "index.html", headers={
             "Cache-Control": "no-cache, no-store, must-revalidate",
             "Pragma": "no-cache",
             "Expires": "0",

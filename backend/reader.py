@@ -1,7 +1,9 @@
 import io
 import os
+import threading
 import zipfile
 import hashlib
+from collections import OrderedDict
 from pathlib import Path
 from typing import List, Dict, Any, Optional, Tuple
 from PIL import Image
@@ -21,9 +23,26 @@ from .novel import NovelParser
 CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "cache"
 CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-# High-speed in-memory thumbnail and info cache (avoids disk IO for frequently browsed covers)
-_MEM_THUMB_CACHE: Dict[str, Tuple[bytes, str]] = {}
+# High-speed in-memory thumbnail and info LRU cache (avoids disk IO for frequently browsed covers)
+_MEM_THUMB_CACHE: "OrderedDict[str, Tuple[bytes, str]]" = OrderedDict()
+_MEM_THUMB_CACHE_LOCK = threading.Lock()
 _MAX_MEM_CACHE_ITEMS = 500
+
+
+def _mem_thumb_cache_get(key: str) -> Optional[Tuple[bytes, str]]:
+    with _MEM_THUMB_CACHE_LOCK:
+        val = _MEM_THUMB_CACHE.get(key)
+        if val is not None:
+            _MEM_THUMB_CACHE.move_to_end(key)
+        return val
+
+
+def _mem_thumb_cache_put(key: str, value: Tuple[bytes, str]) -> None:
+    with _MEM_THUMB_CACHE_LOCK:
+        _MEM_THUMB_CACHE[key] = value
+        _MEM_THUMB_CACHE.move_to_end(key)
+        while len(_MEM_THUMB_CACHE) > _MAX_MEM_CACHE_ITEMS:
+            _MEM_THUMB_CACHE.popitem(last=False)
 
 
 def get_cache_path(key: str, ext: str = ".webp") -> Path:
@@ -335,9 +354,10 @@ class ComicReader:
         mtime = os.path.getmtime(path_str) if os.path.exists(path_str) else 0
         cache_key = f"{path_str}:{mtime}:{page_index}:{max_size}"
 
-        # 1. Check ultra-fast in-memory cache
-        if cache_key in _MEM_THUMB_CACHE:
-            return _MEM_THUMB_CACHE[cache_key]
+        # 1. Check ultra-fast in-memory LRU cache
+        cached_mem = _mem_thumb_cache_get(cache_key)
+        if cached_mem is not None:
+            return cached_mem
 
         # 2. Check disk cache
         cache_file = get_cache_path(cache_key, ext=".webp")
@@ -346,8 +366,7 @@ class ComicReader:
                 with open(cache_file, "rb") as f:
                     cached_data = f.read()
                     res = (cached_data, "image/webp")
-                    if len(_MEM_THUMB_CACHE) < _MAX_MEM_CACHE_ITEMS:
-                        _MEM_THUMB_CACHE[cache_key] = res
+                    _mem_thumb_cache_put(cache_key, res)
                     return res
             except Exception:
                 pass
@@ -381,8 +400,7 @@ class ComicReader:
                     pass
 
                 res = (thumb_bytes, "image/webp")
-                if len(_MEM_THUMB_CACHE) < _MAX_MEM_CACHE_ITEMS:
-                    _MEM_THUMB_CACHE[cache_key] = res
+                _mem_thumb_cache_put(cache_key, res)
 
                 return res
         except Exception as e:

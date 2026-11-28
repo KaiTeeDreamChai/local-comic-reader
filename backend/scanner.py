@@ -179,11 +179,12 @@ class LibraryScanner:
 
         # Check if dir_path is inside at least one configured bookshelf root
         matched_root = None
-        if allowed_roots:
+        if allowed_roots is not None:
             for root in allowed_roots:
                 try:
-                    if dir_path == root or root in dir_path.parents:
-                        matched_root = root
+                    resolved_root = root.resolve()
+                    if dir_path == resolved_root or resolved_root in dir_path.parents:
+                        matched_root = resolved_root
                         break
                 except Exception:
                     pass
