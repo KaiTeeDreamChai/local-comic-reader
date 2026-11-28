@@ -979,6 +979,7 @@ createApp({
         await loadLibrary();
         await ehentai.loadEHConfig();
         await ehentai.refreshEHDownloads();
+        await loadSSLConfig();
       } catch (e) {
         loginError.value = e.message || '密码验证失败';
       } finally {
@@ -1067,6 +1068,59 @@ createApp({
       }
     };
 
+    // HTTPS / SSL Dual-Port Configuration
+    const sslSettings = reactive({
+      enabled: false,
+      certfile: '',
+      keyfile: '',
+      https_port: 7891,
+      http_enabled: true,
+      http_port: 7890,
+      http_lan_only: true,
+      https_active: false,
+      http_active: true
+    });
+    const savingSSL = ref(false);
+    const sslSuccessMsg = ref('');
+    const sslErrorMsg = ref('');
+
+    const loadSSLConfig = async () => {
+      try {
+        const cfg = await window.API.getSSLConfig();
+        if (cfg && typeof cfg === 'object') {
+          Object.assign(sslSettings, cfg);
+        }
+      } catch (e) {
+        console.warn('Failed to load SSL config:', e);
+      }
+    };
+
+    const handleSaveSSLConfig = async () => {
+      savingSSL.value = true;
+      sslSuccessMsg.value = '';
+      sslErrorMsg.value = '';
+      try {
+        const res = await window.API.saveSSLConfig({
+          enabled: !!sslSettings.enabled,
+          certfile: (sslSettings.certfile || '').trim(),
+          keyfile: (sslSettings.keyfile || '').trim(),
+          https_port: Number(sslSettings.https_port) || 7891,
+          http_enabled: !!sslSettings.http_enabled,
+          http_port: Number(sslSettings.http_port) || 7890,
+          http_lan_only: !!sslSettings.http_lan_only
+        });
+        if (res && res.ssl) {
+          Object.assign(sslSettings, res.ssl);
+        }
+        sslSuccessMsg.value = t('sslSavedRestartTip');
+        setTimeout(() => { sslSuccessMsg.value = ''; }, 5000);
+      } catch (e) {
+        sslErrorMsg.value = (e && e.message) || '保存 HTTPS 配置失败';
+      } finally {
+        savingSSL.value = false;
+      }
+    };
+
     const copyToClipboard = async (text) => {
       try {
         if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -1139,6 +1193,7 @@ createApp({
         await loadLibrary();
         await ehentai.loadEHConfig();
         await ehentai.refreshEHDownloads();
+        await loadSSLConfig();
       }
     });
 
@@ -1238,6 +1293,11 @@ createApp({
       handleSaveSecuritySettings,
       handleAllowFirewall,
       allowingFirewall,
+      sslSettings,
+      savingSSL,
+      sslSuccessMsg,
+      sslErrorMsg,
+      handleSaveSSLConfig,
       copyToClipboard,
 
       // Collections & Categories

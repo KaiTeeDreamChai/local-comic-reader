@@ -1,10 +1,13 @@
+import asyncio
 import sys
 import os
+import signal
 import socket
 import subprocess
 import webbrowser
 import time
 from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
 # Ensure working directory is project root
 ROOT_DIR = Path(__file__).resolve().parent
@@ -155,80 +158,258 @@ def ensure_windows_firewall_rule(port: int):
         pass
 
 
-def start_server():
-    from backend.utils import get_server_network_info
-    from backend.config import load_config
+def create_ipv4_sockets(port: int) -> list:
+    """Create IPv4-only listening sockets (0.0.0.0) for LAN HTTP access in dual-port mode."""
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    sock.bind(("0.0.0.0", port))
+    sock.listen(2048)
+    return [sock]
+
+
+def resolve_runtime_server_plan(ssl_cfg: Dict[str, Any]) -> Dict[str, Any]:
+    """Compute effective HTTP/HTTPS listeners and fallback gracefully if SSL files are invalid."""
+    ssl_enabled = bool(ssl_cfg.get("enabled", False))
+    cert_raw = str(ssl_cfg.get("certfile") or "").strip()
+    key_raw = str(ssl_cfg.get("keyfile") or "").strip()
+    https_port_req = int(ssl_cfg.get("https_port") or DEFAULT_PORT)
+    http_enabled_req = bool(ssl_cfg.get("http_enabled", True))
+    http_port_req = int(ssl_cfg.get("http_port") or 7890)
+    http_lan_only_req = bool(ssl_cfg.get("http_lan_only", True))
+
+    if ssl_enabled:
+        cert_path = Path(cert_raw).expanduser() if cert_raw else None
+        key_path = Path(key_raw).expanduser() if key_raw else None
+        cert_ok = bool(cert_path and cert_path.is_file())
+        key_ok = bool(key_path and key_path.is_file())
+        if cert_ok and key_ok:
+            http_port = http_port_req
+            if http_enabled_req and http_port == https_port_req:
+                http_port = https_port_req - 1 if https_port_req > 1 else https_port_req + 1
+            return {
+                "ssl_active": True,
+                "certfile": str(cert_path),
+                "keyfile": str(key_path),
+                "https_port": https_port_req,
+                "http_active": http_enabled_req,
+                "http_port": http_port,
+                "http_lan_only": http_lan_only_req,
+                "warning": "",
+            }
+        warning = "已开启 HTTPS，但证书或私钥文件不存在，已自动回退为 HTTP 单端口启动。"
+        fallback_port = int(os.environ.get("PORT", DEFAULT_PORT) or DEFAULT_PORT)
+        return {
+            "ssl_active": False,
+            "certfile": "",
+            "keyfile": "",
+            "https_port": https_port_req,
+            "http_active": True,
+            "http_port": fallback_port,
+            "http_lan_only": False,
+            "warning": warning,
+        }
+
+    default_port = int(os.environ.get("PORT", DEFAULT_PORT) or DEFAULT_PORT)
+    return {
+        "ssl_active": False,
+        "certfile": "",
+        "keyfile": "",
+        "https_port": https_port_req,
+        "http_active": True,
+        "http_port": default_port,
+        "http_lan_only": False,
+        "warning": "",
+    }
+
+
+def run_uvicorn_servers(server_specs: List[Tuple[Any, list]]) -> None:
+    """Run one or multiple uvicorn.Server instances concurrently in the same asyncio loop."""
+    if len(server_specs) == 1:
+        server, sockets = server_specs[0]
+        server.run(sockets=sockets)
+        return
+
     import uvicorn
 
-    port = find_available_port(DEFAULT_PORT)
-    if port != DEFAULT_PORT:
-        print(f"\n[提示] 默认端口 {DEFAULT_PORT} 已被占用，已自动递增切换到可用端口: {port}")
+    class _CoordinatedServer(uvicorn.Server):
+        def install_signal_handlers(self) -> None:
+            return
 
-    os.environ["PORT"] = str(port)
-    ensure_windows_firewall_rule(port)
+    coordinated: List[Tuple[uvicorn.Server, list]] = []
+    for cfg, socks in server_specs:
+        coordinated.append((_CoordinatedServer(cfg), socks))
+
+    async def _serve_all():
+        loop = asyncio.get_running_loop()
+
+        def _request_exit(*_args):
+            for srv, _ in coordinated:
+                srv.should_exit = True
+
+        for sig_name in ("SIGINT", "SIGTERM"):
+            sig = getattr(signal, sig_name, None)
+            if sig is None:
+                continue
+            try:
+                loop.add_signal_handler(sig, _request_exit)
+            except (NotImplementedError, RuntimeError):
+                signal.signal(sig, _request_exit)
+
+        await asyncio.gather(*(srv.serve(sockets=socks) for srv, socks in coordinated))
+
+    asyncio.run(_serve_all())
+
+
+def start_server():
+    from backend.utils import get_server_network_info
+    from backend.config import load_config, get_ssl_config
+    import uvicorn
+
+    ssl_cfg = get_ssl_config()
+    plan = resolve_runtime_server_plan(ssl_cfg)
 
     net_info = get_server_network_info()
     ipv4_list = net_info.get("ipv4", [])
     ipv6_list = net_info.get("ipv6", [])
-    
+
     cfg = load_config()
     custom_domain = cfg.get("settings", {}).get("custom_domain", "").strip()
 
-    # Pre-bind listening sockets with explicit IPv4 + IPv6 dual stack
-    sockets = create_server_sockets(port)
+    server_specs: List[Tuple[Any, list]] = []
+    https_port: Optional[int] = None
+    http_port: Optional[int] = None
+    https_sockets: list = []
+
+    if plan["ssl_active"]:
+        https_port = find_available_port(plan["https_port"])
+        if https_port != plan["https_port"]:
+            print(f"\n[提示] HTTPS 默认端口 {plan['https_port']} 已被占用，已自动切换为: {https_port}")
+        ensure_windows_firewall_rule(https_port)
+        https_sockets = create_server_sockets(https_port)
+
+        https_config = uvicorn.Config(
+            "backend.app:app",
+            port=https_port,
+            ssl_certfile=plan["certfile"],
+            ssl_keyfile=plan["keyfile"],
+            reload=False,
+            log_level="info",
+            timeout_keep_alive=30,
+            limit_concurrency=200,
+            backlog=2048,
+        )
+        server_specs.append((https_config, https_sockets))
+
+        if plan["http_active"]:
+            cand_http = plan["http_port"]
+            if cand_http == https_port:
+                cand_http = https_port - 1 if https_port > 1 else https_port + 1
+            http_port = find_available_port(cand_http)
+            if http_port == https_port:
+                http_port = find_available_port(https_port + 1)
+            ensure_windows_firewall_rule(http_port)
+            http_sockets = create_ipv4_sockets(http_port) if plan["http_lan_only"] else create_server_sockets(http_port)
+            http_config = uvicorn.Config(
+                "backend.app:app",
+                port=http_port,
+                reload=False,
+                log_level="info",
+                timeout_keep_alive=30,
+                limit_concurrency=200,
+                backlog=2048,
+            )
+            server_specs.append((http_config, http_sockets))
+    else:
+        http_port = find_available_port(plan["http_port"])
+        if http_port != plan["http_port"]:
+            print(f"\n[提示] 默认端口 {plan['http_port']} 已被占用，已自动递增切换到可用端口: {http_port}")
+        ensure_windows_firewall_rule(http_port)
+        http_sockets = create_server_sockets(http_port)
+        http_config = uvicorn.Config(
+            "backend.app:app",
+            port=http_port,
+            reload=False,
+            log_level="info",
+            timeout_keep_alive=30,
+            limit_concurrency=200,
+            backlog=2048,
+        )
+        server_specs.append((http_config, http_sockets))
+
+    primary_port = https_port if https_port is not None else (http_port or DEFAULT_PORT)
+    os.environ["PORT"] = str(primary_port)
+    os.environ["LCR_HTTPS_ACTIVE"] = "1" if https_port is not None else "0"
+    os.environ["LCR_HTTPS_PORT"] = str(https_port or plan["https_port"])
+    os.environ["LCR_HTTP_ACTIVE"] = "1" if http_port is not None else "0"
+    os.environ["LCR_HTTP_PORT"] = str(http_port or plan["http_port"])
 
     print("\n" + "=" * 64)
     print("      本地漫画与画册多端远程阅读器 (Local Comic Reader)")
     print("=" * 64)
-    print(" [✓] 服务已成功启动 (IPv4 / IPv6 双栈均已就绪)！\n")
-    print(f" 💻 本机电脑访问地址 (端口: {port}):")
-    print(f"     👉 http://127.0.0.1:{port} 或 http://localhost:{port}\n")
-    
+    if plan["warning"]:
+        print(f" [警告] {plan['warning']}\n")
+
+    if https_port is not None:
+        if http_port is not None:
+            print(f" [✓] 服务已成功启动 (HTTPS:{https_port} + 局域网 HTTP:{http_port} 双端口模式)！\n")
+        else:
+            print(f" [✓] 服务已成功启动 (HTTPS:{https_port} 原生加密模式)！\n")
+    else:
+        print(" [✓] 服务已成功启动 (IPv4 / IPv6 双栈均已就绪)！\n")
+
+    local_url = f"http://127.0.0.1:{http_port}" if http_port is not None else f"https://127.0.0.1:{https_port}"
+    print(" 💻 本机电脑访问地址:")
+    print(f"     👉 {local_url}\n")
+
     if custom_domain:
-        print(f" 🌐 自定义动态域名直连 (dynv6 / DDNS):")
-        print(f"     👉 http://{custom_domain}:{port}\n")
+        proto = "https" if https_port is not None else "http"
+        dom_port = https_port if https_port is not None else http_port
+        clean_dom = custom_domain.strip().rstrip("/")
+        if clean_dom.startswith("https://") or clean_dom.startswith("http://"):
+            print(" 🌐 自定义动态域名直连 (dynv6 / DDNS):")
+            print(f"     👉 {clean_dom}:{dom_port}\n")
+        else:
+            print(" 🌐 自定义动态域名直连 (dynv6 / DDNS):")
+            print(f"     👉 {proto}://{clean_dom}:{dom_port}\n")
 
     if ipv4_list:
+        lan_proto = "http" if http_port is not None else "https"
+        lan_port = http_port if http_port is not None else https_port
         print(" 📱 局域网平板/手机访问地址 (需连接同一 Wi-Fi):")
         for ip in ipv4_list:
-            print(f"     👉 http://{ip}:{port}")
+            print(f"     👉 {lan_proto}://{ip}:{lan_port}")
         print()
 
     if ipv6_list:
+        remote_proto = "https" if https_port is not None else "http"
+        remote_port = https_port if https_port is not None else http_port
         print(" 🌐 远程 IPv6 外网直连访问地址 (支持 5G/4G 手机流量及异地访问):")
         for ip in ipv6_list:
-            print(f"     👉 http://[{ip}]:{port}")
+            print(f"     👉 {remote_proto}://[{ip}]:{remote_port}")
         print("     🔒 安全提示: 检测到远程连接时将自动要求密码验证\n")
 
     print("-" * 64)
-    print(" 💡 远程 5G/外网访问排查提示 (若手机提示响应超时 ERR_CONNECTION_TIMED_OUT):")
-    print("    1. Windows 防火墙: 请右键【以管理员身份运行】 allow_firewall.bat 放行端口 7891")
-    print("    2. 路由器 IPv6 防火墙: 请登录 Wi-Fi 路由器后台 (如 192.168.1.1) 关闭【IPv6 防火墙】")
-    print("    3. dynv6 域名解析: 确保 dynv6 解析地址与上方公网 IPv6 一致")
+    print(f" 💡 远程 5G/外网访问排查提示: 请确保路由器及防火墙已放行外部端口 {https_port or http_port}")
     print("-" * 64)
     print(" 提示: 按 Ctrl + C 可随时停止服务")
     print("=" * 64 + "\n")
 
-    # Open browser automatically after a short delay
-    def open_browser():
-        time.sleep(1.2)
-        webbrowser.open(f"http://127.0.0.1:{port}")
+    # Open browser automatically unless disabled or headless Linux
+    disable_browser = os.environ.get("LCR_NO_BROWSER", "").strip().lower() in ("1", "true", "yes")
+    headless_linux = sys.platform.startswith("linux") and not (os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY"))
+    if not disable_browser and not headless_linux:
+        def open_browser():
+            time.sleep(1.2)
+            webbrowser.open(local_url)
 
-    import threading
-    threading.Thread(target=open_browser, daemon=True).start()
+        import threading
+        threading.Thread(target=open_browser, daemon=True).start()
 
-    # Start uvicorn server with pre-bound dual-stack sockets
-    config = uvicorn.Config(
-        "backend.app:app",
-        port=port,
-        reload=False,
-        log_level="info",
-        timeout_keep_alive=30,
-        limit_concurrency=200,
-        backlog=2048
-    )
-    server = uvicorn.Server(config)
-    server.run(sockets=sockets)
+    if len(server_specs) == 1:
+        srv_cfg, socks = server_specs[0]
+        uvicorn.Server(srv_cfg).run(sockets=socks)
+    else:
+        run_uvicorn_servers(server_specs)
 
 
 if __name__ == "__main__":

@@ -651,4 +651,93 @@ zh_sugs = res_zh_suggest.json()["suggestions"]
 assert len(zh_sugs) >= 1 and zh_sugs[0]["key"] == "twintails"
 print("✓ E-Hentai fuzzy search engine & Chinese tag DB verified")
 
+# 10. Native HTTPS & Dual-Port SSL config, server plan, /api/info, and Secure cookies
+import json
+from backend.config import get_ssl_config, save_ssl_config
+from backend.auth import set_new_password
+from run import resolve_runtime_server_plan
+
+orig_cfg_ssl = CONFIG_FILE.read_text(encoding="utf-8") if CONFIG_FILE.exists() else None
+try:
+    with tempfile.TemporaryDirectory() as ssl_tmp:
+        cert_file = Path(ssl_tmp) / "fullchain.pem"
+        key_file = Path(ssl_tmp) / "privkey.pem"
+        cert_file.write_text("DUMMY CERT", encoding="utf-8")
+        key_file.write_text("DUMMY KEY", encoding="utf-8")
+
+        # 10.1 Validation rejects missing cert or colliding ports
+        assert client.post("/api/ssl/config", json={"enabled": True, "certfile": "/nonexistent/cert.pem", "keyfile": str(key_file)}).status_code == 400
+        assert client.post(
+            "/api/ssl/config",
+            json={
+                "enabled": True,
+                "certfile": str(cert_file),
+                "keyfile": str(key_file),
+                "https_port": 7891,
+                "http_enabled": True,
+                "http_port": 7891,
+            },
+        ).status_code == 400
+
+        # 10.2 Valid dual-port SSL save & get
+        res_ssl_ok = client.post(
+            "/api/ssl/config",
+            json={
+                "enabled": True,
+                "certfile": str(cert_file),
+                "keyfile": str(key_file),
+                "https_port": 7891,
+                "http_enabled": True,
+                "http_port": 7890,
+                "http_lan_only": True,
+            },
+        )
+        assert res_ssl_ok.status_code == 200
+        assert res_ssl_ok.json()["restart_required"] is True
+        res_ssl_get = client.get("/api/ssl/config")
+        assert res_ssl_get.status_code == 200 and res_ssl_get.json()["enabled"] is True
+
+        # 10.3 resolve_runtime_server_plan behavior
+        plan_dual = resolve_runtime_server_plan(get_ssl_config())
+        assert plan_dual["ssl_active"] is True and plan_dual["https_port"] == 7891
+        assert plan_dual["http_active"] is True and plan_dual["http_port"] == 7890 and plan_dual["http_lan_only"] is True
+
+        plan_fallback = resolve_runtime_server_plan({"enabled": True, "certfile": "/no/such/file.pem", "keyfile": str(key_file)})
+        assert plan_fallback["ssl_active"] is False and plan_fallback["http_active"] is True and plan_fallback["warning"]
+
+        # 10.4 /api/info formats HTTPS remote URLs and HTTP LAN URLs when dual-port is active
+        old_env = {k: os.environ.get(k) for k in ("LCR_HTTPS_ACTIVE", "LCR_HTTPS_PORT", "LCR_HTTP_ACTIVE", "LCR_HTTP_PORT")}
+        try:
+            os.environ["LCR_HTTPS_ACTIVE"] = "1"
+            os.environ["LCR_HTTPS_PORT"] = "7891"
+            os.environ["LCR_HTTP_ACTIVE"] = "1"
+            os.environ["LCR_HTTP_PORT"] = "7890"
+            cfg_obj = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
+            cfg_obj["settings"]["custom_domain"] = "demo.example.net"
+            CONFIG_FILE.write_text(json.dumps(cfg_obj, ensure_ascii=False, indent=2), encoding="utf-8")
+
+            info_res = client.get("/api/info").json()
+            assert info_res["https_enabled"] is True and info_res["https_port"] == 7891 and info_res["http_port"] == 7890
+            assert "https://demo.example.net:7891" in info_res["custom_domain_urls"], info_res
+            assert all(u.startswith("http://") and u.endswith(":7890") for u in info_res["lan_urls"]), info_res
+            assert all(u.startswith("https://") and u.endswith(":7891") for u in info_res["ipv6_urls"]), info_res
+        finally:
+            for k, v in old_env.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+
+        # 10.5 HTTPS login cookie sets Secure and HttpOnly
+        set_new_password("ssl-test-pass")
+        https_client = TestClient(app, base_url="https://testserver")
+        r_https_login = https_client.post("/api/auth/login", json={"password": "ssl-test-pass", "remember": True})
+        assert r_https_login.status_code == 200
+        set_cookie_hdr = r_https_login.headers.get("set-cookie", "").lower()
+        assert "httponly" in set_cookie_hdr and "secure" in set_cookie_hdr, set_cookie_hdr
+        print("✓ Native HTTPS & dual-port SSL config, /api/info, and Secure cookie verified")
+finally:
+    if orig_cfg_ssl is not None:
+        CONFIG_FILE.write_text(orig_cfg_ssl, encoding="utf-8")
+
 print("\n🎉 ALL TESTS PASSED SUCCESSFULLY!")

@@ -202,6 +202,23 @@ const API = {
     return data;
   },
 
+  async getSSLConfig() {
+    const res = await fetch('/api/ssl/config');
+    if (!res.ok) throw new Error('获取 HTTPS 配置失败');
+    return await res.json();
+  },
+
+  async saveSSLConfig(config) {
+    const res = await fetch('/api/ssl/config', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(config)
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || '保存 HTTPS 配置失败');
+    return data;
+  },
+
   // E-Hentai Integration
   async getEHConfig() {
     const res = await fetch('/api/ehentai/config');

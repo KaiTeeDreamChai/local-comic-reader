@@ -83,13 +83,25 @@ def login(payload: LoginRequest, response: Response, request: Request):
             
     token = generate_auth_token()
     
+    cfg = load_config()
+    settings = cfg.get("settings", {})
+    trust_proxy = bool(settings.get("trust_proxy_headers", False))
+    peer_ip = request.client.host if (request.client and request.client.host) else ""
+    forwarded_proto = (
+        request.headers.get("x-forwarded-proto", "").split(",")[0].strip().lower()
+        if (trust_proxy and peer_ip and is_local_ip(peer_ip, allow_lan=True))
+        else ""
+    )
+    is_https = (request.url.scheme == "https") or (forwarded_proto == "https")
+
     # Set cookie (30 days if remember, or session cookie)
     max_age = TOKEN_MAX_AGE if payload.remember else None
     response.set_cookie(
         key="comic_auth_token",
         value=token,
         max_age=max_age,
-        httponly=False,
+        httponly=True,
+        secure=is_https,
         samesite="lax",
         path="/"
     )
